@@ -8,6 +8,7 @@ export default function Sesion({
   iniciarSesion,
   registrar,
   boolRegistro = false,
+  boolRemoto = false,
 }) {
   const fnNavegar = useNavigate();
   const [objFormulario, setFormulario] = useState({
@@ -25,15 +26,15 @@ export default function Sesion({
     setErrores({ ...objErrores, [strCampo]: "" });
     setMensaje("");
   }
-  function enviar(objEvento) {
+  async function enviar(objEvento) {
     objEvento.preventDefault();
     try {
       if (boolRegistro) {
-        const objResultado = registrar(objFormulario);
+        const objResultado = await registrar(objFormulario);
         setErrores(objResultado);
         if (Object.keys(objResultado).length) return;
       }
-      iniciarSesion(objFormulario.strCorreo, objFormulario.strClave);
+      await iniciarSesion(objFormulario.strCorreo, objFormulario.strClave);
       fnNavegar("/");
     } catch (objError) {
       setMensaje(objError.message);
@@ -127,7 +128,7 @@ export default function Sesion({
               {boolRegistro ? "Inicia sesion" : "Registrate"}
             </Link>
           </p>
-          {!boolRegistro && (
+          {!boolRegistro && !boolRemoto && (
             <div className="cuentas-prueba">
               <strong className="small">Cuentas con datos de prueba</strong>
               <p className="small text-secondary mb-2">

@@ -5,12 +5,13 @@ import {
   guardarServicio,
   eliminarServicio,
 } from "../data/operaciones";
+import { api, datosUsuario } from "../data/apiNutriVida";
 import Titulo from "../components/Titulo";
 import Campo from "../components/Campo";
 import Seleccion from "../components/Seleccion";
 import Mensaje from "../components/Mensaje";
 import { precioTexto } from "../utils/validaciones";
-export default function Administracion({ objDatos, ejecutar }) {
+export default function Administracion({ objDatos, ejecutar, ejecutarApi }) {
   const [strPestana, setPestana] = useState("usuarios");
   const intAtendidas = objDatos.arrCitas.filter(
     (objFila) => objFila.strEstado === "Atendida",
@@ -70,9 +71,9 @@ export default function Administracion({ objDatos, ejecutar }) {
         ))}
       </div>
       {strPestana === "usuarios" ? (
-        <Usuarios objDatos={objDatos} ejecutar={ejecutar} />
+        <Usuarios objDatos={objDatos} ejecutar={ejecutar} ejecutarApi={ejecutarApi} />
       ) : strPestana === "servicios" ? (
-        <ServiciosAdmin objDatos={objDatos} ejecutar={ejecutar} />
+        <ServiciosAdmin objDatos={objDatos} ejecutar={ejecutar} ejecutarApi={ejecutarApi} />
       ) : (
         <div className="panel">
           <h2 className="h5">Distribucion de citas por profesional</h2>
@@ -98,7 +99,7 @@ export default function Administracion({ objDatos, ejecutar }) {
     </>
   );
 }
-function Usuarios({ objDatos, ejecutar }) {
+function Usuarios({ objDatos, ejecutar, ejecutarApi }) {
   const objVacio = {
     strNombre: "",
     strCorreo: "",
@@ -117,12 +118,18 @@ function Usuarios({ objDatos, ejecutar }) {
     setFormulario({ ...objFormulario, [strCampo]: strValor });
     setErrores({ ...objErrores, [strCampo]: "" });
   }
-  function enviar(objEvento) {
+  async function enviar(objEvento) {
     objEvento.preventDefault();
     try {
-      const objResultado = ejecutar((objCopia, objActor) =>
-        registrarUsuario(objCopia, objFormulario, objActor, strId),
-      );
+      let objResultado = {};
+      if (objDatos.remoto) {
+        const recurso = objFormulario.strRol === "Nutricionista" ? "/profesionales" : "/usuarios";
+        await ejecutarApi(() => api(strId ? `/usuarios/${strId}` : recurso,
+          strId ? "PUT" : "POST", datosUsuario(objFormulario)));
+      } else {
+        objResultado = ejecutar((objCopia, objActor) =>
+          registrarUsuario(objCopia, objFormulario, objActor, strId));
+      }
       setErrores(objResultado);
       if (Object.keys(objResultado).length) return;
       setFormulario(objVacio);
@@ -134,9 +141,12 @@ function Usuarios({ objDatos, ejecutar }) {
       setMensaje(objError.message);
     }
   }
-  function alternar(strUsuarioId) {
+  async function alternar(strUsuarioId) {
     try {
-      ejecutar((objCopia, objActor) =>
+      if (objDatos.remoto) {
+        const usuario = objDatos.arrUsuarios.find(item => item.strId === strUsuarioId);
+        await ejecutarApi(() => api(`/usuarios/${strUsuarioId}/estado`, "PATCH", { activo: !usuario.boolActivo }));
+      } else ejecutar((objCopia, objActor) =>
         alternarUsuario(objCopia, objActor, strUsuarioId),
       );
       setError(false);
@@ -279,7 +289,7 @@ function Usuarios({ objDatos, ejecutar }) {
     </>
   );
 }
-function ServiciosAdmin({ objDatos, ejecutar }) {
+function ServiciosAdmin({ objDatos, ejecutar, ejecutarApi }) {
   const objVacio = {
     strId: "",
     strNombre: "",
@@ -293,10 +303,17 @@ function ServiciosAdmin({ objDatos, ejecutar }) {
   const [strId, setId] = useState("");
   const [strMensaje, setMensaje] = useState("");
   const [boolError, setError] = useState(false);
-  function enviar(objEvento) {
+  async function enviar(objEvento) {
     objEvento.preventDefault();
     try {
-      ejecutar((objCopia, objActor) =>
+      if (objDatos.remoto) {
+        await ejecutarApi(() => api(strId ? `/servicios/${strId}` : "/servicios", strId ? "PUT" : "POST", {
+          id: objFormulario.strId, nombre: objFormulario.strNombre,
+          descripcion: objFormulario.strDescripcion, tipo: objFormulario.strTipo,
+          modalidad: objFormulario.strModalidad, precio: objFormulario.numPrecio,
+          duracionMinutos: Number.parseInt(objFormulario.strDuracion, 10),
+        }));
+      } else ejecutar((objCopia, objActor) =>
         guardarServicio(objCopia, objActor, objFormulario, strId),
       );
       setId("");
@@ -308,10 +325,12 @@ function ServiciosAdmin({ objDatos, ejecutar }) {
       setMensaje(objError.message);
     }
   }
-  function eliminar(strServicioId) {
+  async function eliminar(strServicioId) {
     if (!window.confirm("Eliminar este servicio del catalogo?")) return;
     try {
-      ejecutar((objCopia, objActor) =>
+      if (objDatos.remoto) {
+        await ejecutarApi(() => api(`/servicios/${strServicioId}`, "DELETE"));
+      } else ejecutar((objCopia, objActor) =>
         eliminarServicio(objCopia, objActor, strServicioId),
       );
       setError(false);

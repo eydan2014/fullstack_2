@@ -2,6 +2,7 @@ import { Routes, Route, Link, Navigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { leerDatos, guardarDatos, restablecerDatos } from "./data/persistencia";
 import { autenticar, registrarUsuario } from "./data/operaciones";
+import { api, apiActiva, cargarDatosApi, cerrarSesionApi, datosUsuario, iniciarSesionApi, leerSesionApi } from "./data/apiNutriVida";
 import Protegida from "./components/Protegida";
 import Mensaje from "./components/Mensaje";
 import Layout from "./components/Layout";
@@ -17,6 +18,7 @@ import Perfil from "./pages/Perfil";
 export default function App() {
   // Guia 10: App es el padre que mantiene el estado compartido.
   const [objCarga] = useState(() => {
+    if (apiActiva) return { objDatos: null, strError: "" };
     try {
       return { objDatos: leerDatos(), strError: "" };
     } catch (objError) {
@@ -26,8 +28,9 @@ export default function App() {
   const [objDatos, setDatos] = useState(objCarga.objDatos);
   const [strError, setError] = useState(objCarga.strError);
   const [strUsuarioId, setUsuarioId] = useState(
-    () => sessionStorage.getItem("nutrivida_sesion") || "",
+    () => apiActiva ? leerSesionApi()?.usuario.id || "" : sessionStorage.getItem("nutrivida_sesion") || "",
   );
+  const [cargandoApi, setCargandoApi] = useState(apiActiva && Boolean(strUsuarioId));
   const objUsuario = objDatos
     ? objDatos.arrUsuarios.find(
         (objFila) => objFila.strId === strUsuarioId && objFila.boolActivo,
@@ -37,6 +40,7 @@ export default function App() {
   // El efecto sincroniza la sesion cuando cambia el identificador.
   // useState actualiza la interfaz; useEffect sincroniza con algo externo.
   useEffect(() => {
+    if (apiActiva) return;
     if (strUsuarioId) {
       sessionStorage.setItem("nutrivida_sesion", strUsuarioId);
     } else {
@@ -44,7 +48,33 @@ export default function App() {
     }
   }, [strUsuarioId]);
 
+  useEffect(() => {
+    if (!apiActiva || !leerSesionApi()) return;
+    let vigente = true;
+    cargarDatosApi()
+      .then(datos => { if (vigente) setDatos(datos); })
+      .catch(async error => {
+        if (!vigente) return;
+        if (!leerSesionApi() || error.estado === 401) {
+          await cerrarSesionApi()?.catch(() => {});
+          if (vigente) setUsuarioId("");
+        } else {
+          setError(error.message);
+        }
+      })
+      .finally(() => { if (vigente) setCargandoApi(false); });
+    return () => { vigente = false; };
+  }, []);
+
+  async function ejecutarApi(operacion) {
+    const resultado = await operacion();
+    const datos = await cargarDatosApi();
+    if (leerSesionApi()) setDatos(datos);
+    return resultado;
+  }
+
   function ejecutar(fnOperacion) {
+    if (objDatos.remoto) throw new Error("Esta operación todavía requiere la integración con el servidor.");
     // Copia de datos JSON para no modificar directamente el estado actual.
     const objCopia = JSON.parse(JSON.stringify(objDatos));
     const objResultado = fnOperacion(objCopia, objUsuario);
@@ -55,16 +85,35 @@ export default function App() {
     return {};
   }
 
-  function iniciarSesion(strCorreo, strClave) {
+  async function iniciarSesion(strCorreo, strClave) {
+    if (apiActiva) {
+      await iniciarSesionApi(strCorreo, strClave);
+      try {
+        setDatos(await cargarDatosApi());
+        setUsuarioId(leerSesionApi().usuario.id);
+      } catch (error) {
+        await cerrarSesionApi()?.catch(() => {});
+        throw error;
+      }
+      return;
+    }
     const strId = autenticar(objDatos, strCorreo, strClave);
     setUsuarioId(strId);
   }
 
   function cerrarSesion() {
+    if (apiActiva) {
+      cerrarSesionApi()?.catch(() => {});
+      setDatos(null);
+    }
     setUsuarioId("");
   }
 
-  function registrar(objFormulario) {
+  async function registrar(objFormulario) {
+    if (apiActiva) {
+      await api("/auth/registro", "POST", datosUsuario(objFormulario), false);
+      return {};
+    }
     return ejecutar((objCopia) => registrarUsuario(objCopia, objFormulario));
   }
 
@@ -74,6 +123,14 @@ export default function App() {
     setError("");
   }
 
+  if (cargandoApi) return <p className="container py-5" role="status">Cargando NutriVida…</p>;
+  if (apiActiva && strError)
+    return (
+      <section className="container py-5">
+        <Mensaje strTexto={strError} strTipo="danger" />
+        <button className="btn btn-primary" onClick={() => window.location.reload()}>Reintentar</button>
+      </section>
+    );
   if (strError)
     return (
       <section className="container py-5">
@@ -107,6 +164,7 @@ export default function App() {
             objUsuario={objUsuario}
             iniciarSesion={iniciarSesion}
             registrar={registrar}
+            boolRemoto={apiActiva}
             key="sesion"
           />
         }
@@ -119,6 +177,7 @@ export default function App() {
             iniciarSesion={iniciarSesion}
             registrar={registrar}
             boolRegistro
+            boolRemoto={apiActiva}
             key="registro"
           />
         }
@@ -177,7 +236,10 @@ export default function App() {
             path="usuario"
             element={<Perfil objDatos={objDatos} objUsuario={objUsuario} />}
           />
-          <Route path="clinica" element={<Clinica />} />
+          <Route
+            path="clinica"
+            element={<Clinica />}
+          />
           <Route
             path="solicitud/:strId"
             element={<Resultado objDatos={objDatos} objUsuario={objUsuario} />}
@@ -286,7 +348,7 @@ export default function App() {
             <Route
               path="admin"
               element={
-                <Administracion objDatos={objDatos} ejecutar={ejecutar} />
+                <Administracion objDatos={objDatos} ejecutar={ejecutar} ejecutarApi={ejecutarApi} />
               }
             />
           </Route>
