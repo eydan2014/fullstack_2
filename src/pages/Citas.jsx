@@ -1,3 +1,4 @@
+import { api } from "../data/apiNutriVida";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { citasVisibles, cambiarEstado } from "../data/operaciones";
@@ -9,7 +10,7 @@ import Vacio from "../components/Vacio";
 import Mensaje from "../components/Mensaje";
 import Campo from "../components/Campo";
 import Seleccion from "../components/Seleccion";
-export default function Citas({ objDatos, objUsuario, ejecutar }) {
+export default function Citas({ objDatos, objUsuario, ejecutar, ejecutarApi }) {
   const [strBusqueda, setBusqueda] = useState("");
   const [strEstado, setEstado] = useState("");
   const [strMensaje, setMensaje] = useState("");
@@ -28,14 +29,16 @@ export default function Citas({ objDatos, objUsuario, ejecutar }) {
         objB.strFecha + objB.strHora,
       ),
     );
-  function actualizar(strId, strNuevo) {
+  async function actualizar(strId, strNuevo) {
     if (
       strNuevo === "Cancelada" &&
       !window.confirm("Quieres cancelar esta cita?")
     )
       return;
     try {
-      ejecutar((objCopia, objActor) =>
+      if (objDatos.remoto) {
+        await ejecutarApi(() => api(`/citas/${strId}/estado`, "PATCH", { estado: strNuevo.toUpperCase() }));
+      } else ejecutar((objCopia, objActor) =>
         cambiarEstado(objCopia, objActor, strId, strNuevo),
       );
       setError(false);
@@ -141,7 +144,7 @@ export default function Citas({ objDatos, objUsuario, ejecutar }) {
                       </td>
                       <td>
                         {
-                          arrNutricionistas.find(
+                          (objDatos.arrProfesionales || arrNutricionistas).find(
                             (objNut) =>
                               objNut.strId === objCita.strNutricionistaId,
                           )?.strNombre

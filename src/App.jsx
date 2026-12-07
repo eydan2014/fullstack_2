@@ -229,6 +229,7 @@ export default function App() {
                 objDatos={objDatos}
                 objUsuario={objUsuario}
                 ejecutar={ejecutar}
+                ejecutarApi={ejecutarApi}
               />
             }
           />
@@ -238,7 +239,7 @@ export default function App() {
           />
           <Route
             path="clinica"
-            element={<Clinica />}
+            element={<Clinica objDatos={objDatos} objUsuario={objUsuario} ejecutarApi={ejecutarApi} />}
           />
           <Route
             path="solicitud/:strId"
@@ -259,6 +260,7 @@ export default function App() {
                   objDatos={objDatos}
                   objUsuario={objUsuario}
                   ejecutar={ejecutar}
+                  ejecutarApi={ejecutarApi}
                 />
               }
             />
@@ -269,6 +271,7 @@ export default function App() {
                   objDatos={objDatos}
                   objUsuario={objUsuario}
                   ejecutar={ejecutar}
+                  ejecutarApi={ejecutarApi}
                 />
               }
             />
@@ -317,6 +320,7 @@ export default function App() {
                   objDatos={objDatos}
                   objUsuario={objUsuario}
                   ejecutar={ejecutar}
+                  ejecutarApi={ejecutarApi}
                 />
               }
             />
@@ -336,6 +340,7 @@ export default function App() {
                   objDatos={objDatos}
                   objUsuario={objUsuario}
                   ejecutar={ejecutar}
+                  ejecutarApi={ejecutarApi}
                 />
               }
             />

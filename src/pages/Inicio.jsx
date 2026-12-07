@@ -67,7 +67,7 @@ export default function Inicio({ objDatos, objUsuario }) {
               <p>
                 {objProxima.strHora} hrs ·{" "}
                 {
-                  arrNutricionistas.find(
+                  (objDatos.arrProfesionales || arrNutricionistas).find(
                     (objNut) => objNut.strId === objProxima.strNutricionistaId,
                   )?.strNombre
                 }

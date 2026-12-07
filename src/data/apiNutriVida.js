@@ -102,22 +102,63 @@ function servicio(datos) {
   };
 }
 
+const estados = {
+  PENDIENTE: "Pendiente",
+  REPROGRAMACION: "Reprogramacion",
+  CONFIRMADA: "Confirmada",
+  CANCELADA: "Cancelada",
+  ATENDIDA: "Atendida",
+  INASISTENCIA: "Inasistencia",
+};
+
+export const diasAgenda = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+
 export async function cargarDatosApi() {
   const cuenta = await api("/usuarios/me");
   const administrador = cuenta.rol === "ADMINISTRADOR";
-  const [servicios, usuarios] = await Promise.all([
+  const [servicios, usuarios, profesionales, pacientes, citas] = await Promise.all([
     api(administrador ? "/admin/servicios" : "/servicios"),
     administrador ? api("/usuarios") : [],
+    api("/profesionales"),
+    administrador || cuenta.rol === "PACIENTE" ? [] : api("/agenda/pacientes"),
+    api("/citas"),
   ]);
   return {
     remoto: true,
     arrServicios: servicios.filter(item => item.activo).map(servicio),
     arrUsuarios: [...new Map([
+      ...profesionales.map(item => usuario({ ...item, rol: "NUTRICIONISTA" })),
+      ...pacientes.map(item => usuario({ ...item, rol: "PACIENTE" })),
       ...usuarios.map(usuario),
       usuario(cuenta),
     ].map(item => [item.strId, item])).values()],
-    arrCitas: [],
+    arrProfesionales: profesionales.map(item => ({
+      strId: item.id,
+      strNombre: item.nombre,
+      strEspecialidad: item.ficha.especialidad,
+      strDescripcion: item.ficha.descripcion,
+      horarios: item.horarios.map(({ dia, inicio, fin }) => ({
+        dia, inicio: inicio.slice(0, 5), fin: fin.slice(0, 5),
+      })),
+    })),
+    arrCitas: citas.map(item => ({
+      strId: item.id, strPacienteId: item.pacienteId, strNutricionistaId: item.profesionalId,
+      strServicioId: item.servicioId, strFecha: item.fecha, strHora: item.hora.slice(0, 5),
+      strMotivo: item.motivo, strEstado: estados[item.estado] ?? item.estado,
+      intDuracion: item.duracionMinutos, strServicioNombre: item.servicioNombre, numPrecio: item.precio,
+    })),
     arrMediciones: [],
     arrPlanes: [],
   };
+}
+
+export function guardarCitaApi(formulario, id) {
+  return api(id ? `/citas/${id}` : "/citas", id ? "PUT" : "POST", {
+    pacienteId: formulario.strPacienteId,
+    profesionalId: formulario.strNutricionistaId,
+    servicioId: formulario.strServicioId,
+    fecha: formulario.strFecha,
+    hora: formulario.strHora,
+    motivo: formulario.strMotivo.trim(),
+  });
 }

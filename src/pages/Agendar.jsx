@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { api, guardarCitaApi } from "../data/apiNutriVida";
+import { useEffect, useState } from "react";
 import {
   Link,
   useNavigate,
@@ -17,7 +18,7 @@ import Campo from "../components/Campo";
 import Seleccion from "../components/Seleccion";
 import Titulo from "../components/Titulo";
 import Mensaje from "../components/Mensaje";
-export default function Agendar({ objDatos, objUsuario, ejecutar }) {
+export default function Agendar({ objDatos, objUsuario, ejecutar, ejecutarApi }) {
   const { strId } = useParams();
   const [objParametros] = useSearchParams();
   const fnNavegar = useNavigate();
@@ -42,14 +43,29 @@ export default function Agendar({ objDatos, objUsuario, ejecutar }) {
   const objServicio = objDatos.arrServicios.find(
     (objFila) => objFila.strId === objFormulario.strServicioId,
   );
-  const objNut = arrNutricionistas.find(
+  const profesionales = objDatos.arrProfesionales || arrNutricionistas;
+  const objNut = profesionales.find(
     (objFila) => objFila.strId === objFormulario.strNutricionistaId,
   );
-  const arrProfesionales = arrNutricionistas.filter((objNut) =>
+  const arrProfesionales = profesionales.filter((objNut) =>
     objDatos.arrUsuarios.some(
       (objFila) => objFila.strId === objNut.strId && objFila.boolActivo,
     ),
   );
+  const [horas, setHoras] = useState(null);
+  const [guardando, setGuardando] = useState(false);
+  const { strFecha, strServicioId, strNutricionistaId } = objFormulario;
+  useEffect(() => {
+    if (!objDatos.remoto || !strFecha || !strServicioId || !strNutricionistaId) return;
+    let vigente = true;
+    const consulta = new URLSearchParams({
+      fecha: strFecha, servicioId: strServicioId, ...(strId && { citaId: strId }),
+    });
+    api(`/profesionales/${strNutricionistaId}/disponibilidad?${consulta}`)
+      .then(datos => { if (vigente) setHoras(datos.map(hora => hora.slice(0, 5))); })
+      .catch(error => { if (vigente) setError(error.message); });
+    return () => { vigente = false; };
+  }, [objDatos.remoto, strFecha, strServicioId, strNutricionistaId, strId]);
   if (strId && !objAnterior)
     return (
       <>
@@ -58,7 +74,9 @@ export default function Agendar({ objDatos, objUsuario, ejecutar }) {
       </>
     );
   function cambiar(strCampo, strValor) {
-    setFormulario({ ...objFormulario, [strCampo]: strValor });
+    const cambiaHorario = objDatos.remoto && ["strFecha", "strServicioId", "strNutricionistaId"].includes(strCampo);
+    if (cambiaHorario) setHoras(null);
+    setFormulario({ ...objFormulario, ...(cambiaHorario && { strHora: "" }), [strCampo]: strValor });
     setErrores({ ...objErrores, [strCampo]: "" });
     setError("");
   }
@@ -76,8 +94,15 @@ export default function Agendar({ objDatos, objUsuario, ejecutar }) {
     setErrores(objResultado);
     if (!Object.keys(objResultado).length) setResumen(true);
   }
-  function confirmar() {
+  async function confirmar() {
+    if (guardando) return;
+    setGuardando(true);
     try {
+      if (objDatos.remoto) {
+        const cita = await ejecutarApi(() => guardarCitaApi(objFormulario, strId));
+        fnNavegar(`/solicitud/${cita.id}`);
+        return;
+      }
       let strGuardada;
       const objResultado = ejecutar((objCopia, objActor) => {
         const objValidacion = guardarCita(
@@ -98,6 +123,8 @@ export default function Agendar({ objDatos, objUsuario, ejecutar }) {
       fnNavegar(`/solicitud/${strGuardada}`);
     } catch (objError) {
       setError(objError.message);
+    } finally {
+      setGuardando(false);
     }
   }
   return (
@@ -126,14 +153,14 @@ export default function Agendar({ objDatos, objUsuario, ejecutar }) {
             <dd className="col-sm-8">{objFormulario.strMotivo}</dd>
           </dl>
           <p className="small text-secondary">
-            Al confirmar guardas una solicitud local. Recepcion debe confirmar
+            Recepcion debe confirmar
             el horario. No se realiza ningun cobro.
           </p>
           <div className="d-flex gap-2">
             <button className="btn btn-light" onClick={() => setResumen(false)}>
               Volver y corregir
             </button>
-            <button className="btn btn-primary" onClick={confirmar}>
+            <button className="btn btn-primary" onClick={confirmar} disabled={guardando}>
               Confirmar solicitud
             </button>
           </div>
@@ -197,7 +224,7 @@ export default function Agendar({ objDatos, objUsuario, ejecutar }) {
                   </option>
                 ))}
               </Seleccion>
-              {objNut && (
+              {objNut && !objDatos.remoto && (
                 <p className="small horario">
                   Atencion: {objNut.strDias} · {objNut.strHorario}. Intervalos
                   de 15 min.
@@ -218,6 +245,15 @@ export default function Agendar({ objDatos, objUsuario, ejecutar }) {
                   />
                 </div>
                 <div className="col-sm-6">
+                  {objDatos.remoto ? (
+                    <Seleccion strId="hora" strEtiqueta="Hora" value={objFormulario.strHora}
+                      onChange={evento => cambiar("strHora", evento.target.value)}
+                      disabled={!horas?.length} strError={objErrores.strHora}>
+                      <option value="">{horas?.length ? "Selecciona una hora" :
+                        horas ? "Sin horas disponibles" : "Selecciona servicio, profesional y fecha"}</option>
+                      {horas?.map(hora => <option key={hora}>{hora}</option>)}
+                    </Seleccion>
+                  ) : (
                   <Campo
                     strId="hora"
                     strEtiqueta="Hora"
@@ -229,6 +265,7 @@ export default function Agendar({ objDatos, objUsuario, ejecutar }) {
                     }
                     strError={objErrores.strHora}
                   />
+                  )}
                 </div>
               </div>
               <div className="mb-3">

@@ -72,7 +72,7 @@ export function validarCita(
   if (
     objNut &&
     !objErrores.strFecha &&
-    !objNut.arrDias.includes(objFecha.getDay())
+    !objNut.horarios && !objNut.arrDias.includes(objFecha.getDay())
   )
     objErrores.strFecha = "El profesional no atiende ese dia.";
   const intDuracion = objServicio ? duracionServicio(objServicio) : 30;
@@ -80,7 +80,7 @@ export function validarCita(
   if (
     !/^([01]\d|2[0-3]):[0-5]\d$/.test(objCita.strHora || "") ||
     !Number.isFinite(intMin) ||
-    (objNut &&
+    (objNut && !objNut.horarios &&
       (intMin < objNut.intInicio * 60 ||
         intMin + intDuracion > objNut.intFin * 60)) ||
     intMin % 15 !== 0
