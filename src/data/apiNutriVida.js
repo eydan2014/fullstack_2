@@ -116,12 +116,13 @@ export const diasAgenda = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes",
 export async function cargarDatosApi() {
   const cuenta = await api("/usuarios/me");
   const administrador = cuenta.rol === "ADMINISTRADOR";
-  const [servicios, usuarios, profesionales, pacientes, citas] = await Promise.all([
+  const [servicios, usuarios, profesionales, pacientes, citas, historial] = await Promise.all([
     api(administrador ? "/admin/servicios" : "/servicios"),
     administrador ? api("/usuarios") : [],
     api("/profesionales"),
     administrador || cuenta.rol === "PACIENTE" ? [] : api("/agenda/pacientes"),
     api("/citas"),
+    cuenta.rol === "SECRETARIA" ? { mediciones: [], planes: [] } : api("/historial"),
   ]);
   return {
     remoto: true,
@@ -147,8 +148,15 @@ export async function cargarDatosApi() {
       strMotivo: item.motivo, strEstado: estados[item.estado] ?? item.estado,
       intDuracion: item.duracionMinutos, strServicioNombre: item.servicioNombre, numPrecio: item.precio,
     })),
-    arrMediciones: [],
-    arrPlanes: [],
+    arrMediciones: historial.mediciones.map(item => ({
+      strId: item.id, strPacienteId: item.pacienteId, strNutricionistaId: item.profesionalId,
+      strFecha: item.fecha, numPeso: item.peso, numAltura: item.altura,
+      numCintura: item.cintura, numImc: item.imc,
+    })),
+    arrPlanes: historial.planes.map(item => ({
+      strId: item.id, strPacienteId: item.pacienteId, strNutricionistaId: item.profesionalId,
+      strFecha: item.fecha, strContenido: item.contenido,
+    })),
   };
 }
 
@@ -160,5 +168,15 @@ export function guardarCitaApi(formulario, id) {
     fecha: formulario.strFecha,
     hora: formulario.strHora,
     motivo: formulario.strMotivo.trim(),
+  });
+}
+
+export function guardarMedicionApi(formulario, pacienteId, id) {
+  return api(id ? `/historial/mediciones/${id}` : "/historial/mediciones", id ? "PUT" : "POST", {
+    pacienteId,
+    fecha: formulario.strFecha,
+    peso: formulario.numPeso,
+    altura: formulario.numAltura,
+    cintura: formulario.numCintura,
   });
 }

@@ -1,3 +1,4 @@
+import { api, guardarMedicionApi } from "../data/apiNutriVida";
 import { useState } from "react";
 import {
   pacientesVisibles,
@@ -10,7 +11,7 @@ import Seleccion from "../components/Seleccion";
 import Mensaje from "../components/Mensaje";
 import Vacio from "../components/Vacio";
 import { fechaHoy, fechaTexto } from "../utils/validaciones";
-export default function Historial({ objDatos, objUsuario, ejecutar }) {
+export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi }) {
   const boolProfesional = objUsuario.strRol !== "Paciente";
   const arrPacientes = boolProfesional
     ? pacientesVisibles(objDatos, objUsuario)
@@ -27,6 +28,7 @@ export default function Historial({ objDatos, objUsuario, ejecutar }) {
   const [strPlan, setPlan] = useState("");
   const [strMensaje, setMensaje] = useState("");
   const [boolError, setError] = useState(false);
+  const [guardando, setGuardando] = useState(false);
   const arrMediciones = objDatos.arrMediciones
     .filter(
       (objFila) =>
@@ -59,31 +61,40 @@ export default function Historial({ objDatos, objUsuario, ejecutar }) {
     setMedicionId("");
     setErrores({});
   }
-  function guardar(objEvento) {
+  async function guardar(objEvento) {
     objEvento.preventDefault();
+    if (guardando) return;
+    setGuardando(true);
     try {
-      const objResultado = ejecutar((objCopia, objActor) =>
-        guardarMedicion(
-          objCopia,
-          objActor,
-          { ...objFormulario, strPacienteId },
-          strMedicionId,
-        ),
-      );
-      setErrores(objResultado);
-      if (Object.keys(objResultado).length) return;
+      if (objDatos.remoto) {
+        await ejecutarApi(() => guardarMedicionApi(objFormulario, strPacienteId, strMedicionId));
+      } else {
+        const objResultado = ejecutar((objCopia, objActor) =>
+          guardarMedicion(objCopia, objActor, { ...objFormulario, strPacienteId }, strMedicionId),
+        );
+        setErrores(objResultado);
+        if (Object.keys(objResultado).length) return;
+      }
       limpiar();
       setError(false);
       setMensaje("Medicion guardada correctamente.");
     } catch (objError) {
       setError(true);
       setMensaje(objError.message);
+    } finally {
+      setGuardando(false);
     }
   }
-  function publicar(objEvento) {
+  async function publicar(objEvento) {
     objEvento.preventDefault();
+    if (guardando) return;
+    setGuardando(true);
     try {
-      ejecutar((objCopia, objActor) =>
+      if (objDatos.remoto) {
+        await ejecutarApi(() => api("/historial/planes", "POST", {
+          pacienteId: strPacienteId, contenido: strPlan.trim(),
+        }));
+      } else ejecutar((objCopia, objActor) =>
         guardarPlan(objCopia, objActor, strPacienteId, strPlan),
       );
       setPlan("");
@@ -92,6 +103,8 @@ export default function Historial({ objDatos, objUsuario, ejecutar }) {
     } catch (objError) {
       setError(true);
       setMensaje(objError.message);
+    } finally {
+      setGuardando(false);
     }
   }
   return (
@@ -184,7 +197,7 @@ export default function Historial({ objDatos, objUsuario, ejecutar }) {
                       strError={objErrores[strCampo]}
                     />
                   ))}
-                  <button className="btn btn-primary" type="submit">
+                  <button className="btn btn-primary" type="submit" disabled={guardando}>
                     Guardar medicion
                   </button>
                   {strMedicionId && (
@@ -268,7 +281,7 @@ export default function Historial({ objDatos, objUsuario, ejecutar }) {
                     value={strPlan}
                     onChange={(objEvento) => setPlan(objEvento.target.value)}
                   />
-                  <button className="btn btn-primary" type="submit">
+                  <button className="btn btn-primary" type="submit" disabled={guardando}>
                     Guardar plan
                   </button>
                 </form>

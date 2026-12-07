@@ -291,6 +291,7 @@ export default function App() {
                   objDatos={objDatos}
                   objUsuario={objUsuario}
                   ejecutar={ejecutar}
+                  ejecutarApi={ejecutarApi}
                 />
               }
             />
@@ -310,6 +311,7 @@ export default function App() {
                   objDatos={objDatos}
                   objUsuario={objUsuario}
                   ejecutar={ejecutar}
+                  ejecutarApi={ejecutarApi}
                 />
               }
             />
