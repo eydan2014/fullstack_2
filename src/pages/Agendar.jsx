@@ -1,4 +1,4 @@
-import { api, guardarCitaApi } from "../data/apiNutriVida";
+import { api, citaDesdeApi, guardarCitaApi } from "../data/apiNutriVida";
 import { useEffect, useState } from "react";
 import {
   Link,
@@ -99,7 +99,16 @@ export default function Agendar({ objDatos, objUsuario, ejecutar, ejecutarApi })
     setGuardando(true);
     try {
       if (objDatos.remoto) {
-        const cita = await ejecutarApi(() => guardarCitaApi(objFormulario, strId));
+        const cita = await ejecutarApi(
+          () => guardarCitaApi(objFormulario, strId),
+          (datos, confirmada) => ({
+            ...datos,
+            arrCitas: [
+              ...datos.arrCitas.filter(item => item.strId !== confirmada.id),
+              citaDesdeApi(confirmada),
+            ],
+          }),
+        );
         fnNavegar(`/solicitud/${cita.id}`);
         return;
       }

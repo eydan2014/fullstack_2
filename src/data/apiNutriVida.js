@@ -142,12 +142,7 @@ export async function cargarDatosApi() {
         dia, inicio: inicio.slice(0, 5), fin: fin.slice(0, 5),
       })),
     })),
-    arrCitas: citas.map(item => ({
-      strId: item.id, strPacienteId: item.pacienteId, strNutricionistaId: item.profesionalId,
-      strServicioId: item.servicioId, strFecha: item.fecha, strHora: item.hora.slice(0, 5),
-      strMotivo: item.motivo, strEstado: estados[item.estado] ?? item.estado,
-      intDuracion: item.duracionMinutos, strServicioNombre: item.servicioNombre, numPrecio: item.precio,
-    })),
+    arrCitas: citas.map(citaDesdeApi),
     arrMediciones: historial.mediciones.map(item => ({
       strId: item.id, strPacienteId: item.pacienteId, strNutricionistaId: item.profesionalId,
       strFecha: item.fecha, numPeso: item.peso, numAltura: item.altura,
@@ -157,6 +152,15 @@ export async function cargarDatosApi() {
       strId: item.id, strPacienteId: item.pacienteId, strNutricionistaId: item.profesionalId,
       strFecha: item.fecha, strContenido: item.contenido,
     })),
+  };
+}
+
+export function citaDesdeApi(item) {
+  return {
+    strId: item.id, strPacienteId: item.pacienteId, strNutricionistaId: item.profesionalId,
+    strServicioId: item.servicioId, strFecha: item.fecha, strHora: item.hora.slice(0, 5),
+    strMotivo: item.motivo, strEstado: estados[item.estado] ?? item.estado,
+    intDuracion: item.duracionMinutos, strServicioNombre: item.servicioNombre, numPrecio: item.precio,
   };
 }
 

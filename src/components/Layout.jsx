@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { NavLink, Outlet, Link, useLocation } from "react-router-dom";
 import Marca from "./Marca";
-export default function Layout({ objUsuario, cerrarSesion }) {
+export default function Layout({ objUsuario, cerrarSesion, recargaPendiente, actualizarDatosApi }) {
   const [boolMenu, setMenu] = useState(false);
   const { pathname: strRuta } = useLocation();
   const arrEnlaces = [
@@ -75,6 +75,14 @@ export default function Layout({ objUsuario, cerrarSesion }) {
         </nav>
       </header>
       <main id="contenido" className="container contenido" key={strRuta}>
+        {recargaPendiente && (
+          <div className="alert alert-warning">
+            <p role="status" className="mb-2">El cambio se guardó, pero la vista quedó desactualizada.</p>
+            <button className="btn btn-sm btn-outline-primary" onClick={actualizarDatosApi}>
+              Actualizar datos
+            </button>
+          </div>
+        )}
         <Outlet />
       </main>
       <footer className="pie">

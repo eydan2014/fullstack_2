@@ -1,5 +1,5 @@
 import { Routes, Route, Link, Navigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { leerDatos, guardarDatos, restablecerDatos } from "./data/persistencia";
 import { autenticar, registrarUsuario } from "./data/operaciones";
 import { api, apiActiva, cargarDatosApi, cerrarSesionApi, datosUsuario, iniciarSesionApi, leerSesionApi } from "./data/apiNutriVida";
@@ -31,6 +31,8 @@ export default function App() {
     () => apiActiva ? leerSesionApi()?.usuario.id || "" : sessionStorage.getItem("nutrivida_sesion") || "",
   );
   const [cargandoApi, setCargandoApi] = useState(apiActiva && Boolean(strUsuarioId));
+  const [recargaPendiente, setRecargaPendiente] = useState(false);
+  const versionRecarga = useRef(0);
   const objUsuario = objDatos
     ? objDatos.arrUsuarios.find(
         (objFila) => objFila.strId === strUsuarioId && objFila.boolActivo,
@@ -66,10 +68,27 @@ export default function App() {
     return () => { vigente = false; };
   }, []);
 
-  async function ejecutarApi(operacion) {
+  async function actualizarDatosApi() {
+    const version = ++versionRecarga.current;
+    try {
+      const datos = await cargarDatosApi();
+      if (version === versionRecarga.current && leerSesionApi()) {
+        setDatos(datos);
+        setRecargaPendiente(false);
+      }
+    } catch {
+      if (version === versionRecarga.current) setRecargaPendiente(true);
+    }
+  }
+
+  async function ejecutarApi(operacion, aplicarResultado) {
+    const sesion = leerSesionApi()?.usuario.id;
     const resultado = await operacion();
-    const datos = await cargarDatosApi();
-    if (leerSesionApi()) setDatos(datos);
+    if (!sesion || leerSesionApi()?.usuario.id !== sesion) return resultado;
+    if (aplicarResultado) {
+      setDatos(datos => datos ? aplicarResultado(datos, resultado) : datos);
+    }
+    await actualizarDatosApi();
     return resultado;
   }
 
@@ -103,7 +122,9 @@ export default function App() {
 
   function cerrarSesion() {
     if (apiActiva) {
+      versionRecarga.current++;
       cerrarSesionApi()?.catch(() => {});
+      setRecargaPendiente(false);
       setDatos(null);
     }
     setUsuarioId("");
@@ -185,7 +206,8 @@ export default function App() {
       <Route element={<Protegida objUsuario={objUsuario} />}>
         <Route
           element={
-            <Layout objUsuario={objUsuario} cerrarSesion={cerrarSesion} />
+            <Layout objUsuario={objUsuario} cerrarSesion={cerrarSesion}
+              recargaPendiente={recargaPendiente} actualizarDatosApi={actualizarDatosApi} />
           }
         >
           <Route
