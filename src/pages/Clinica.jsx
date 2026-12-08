@@ -3,6 +3,7 @@ import { api, diasAgenda } from "../data/apiNutriVida";
 import { arrNutricionistas } from "../data/catalogo";
 import Mensaje from "../components/Mensaje";
 import Titulo from "../components/Titulo";
+import MapaClinica from "../components/MapaClinica";
 
 function EditarProfesional({ profesional, ejecutarApi }) {
   const [ficha, setFicha] = useState({
@@ -98,6 +99,7 @@ export default function Clinica({ objDatos, objUsuario, ejecutarApi }) {
           </div>
         ))}
       </div>
+      <MapaClinica />
     </>
   );
 }
