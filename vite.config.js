@@ -3,7 +3,13 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   base: "/",
   plugins: [react()],
-  server: { proxy: { "/api": "http://127.0.0.1:8080" } },
+  server: {
+    proxy: {
+      "^/api/v1/(auth|usuarios)(/|$)": "http://127.0.0.1:8081",
+      "^/api/v1/historial(/|$)": "http://127.0.0.1:8083",
+      "/api/v1": "http://127.0.0.1:8082",
+    },
+  },
   test: {
     maxWorkers: 1,
     environment: "jsdom",
