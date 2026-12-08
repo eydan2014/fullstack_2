@@ -10,6 +10,7 @@ import Titulo from "../components/Titulo";
 import Campo from "../components/Campo";
 import Seleccion from "../components/Seleccion";
 import Mensaje from "../components/Mensaje";
+import ReportesAtenciones from "./ReportesAtenciones";
 import { precioTexto } from "../utils/validaciones";
 export default function Administracion({ objDatos, ejecutar, ejecutarApi }) {
   const [strPestana, setPestana] = useState("usuarios");
@@ -27,7 +28,7 @@ export default function Administracion({ objDatos, ejecutar, ejecutarApi }) {
         strTitulo="Gestion de NutriVida"
         strDescripcion="Usuarios, catalogo y resumen de atenciones."
       />
-      <div className="row g-3 mb-4">
+      {strPestana !== "reportes" && <div className="row g-3 mb-4">
         {[
           [
             "Usuarios activos",
@@ -48,7 +49,7 @@ export default function Administracion({ objDatos, ejecutar, ejecutarApi }) {
             </div>
           </div>
         ))}
-      </div>
+      </div>}
       <div
         className="nav nav-pills gap-2 mb-4"
         role="tablist"
@@ -75,26 +76,7 @@ export default function Administracion({ objDatos, ejecutar, ejecutarApi }) {
       ) : strPestana === "servicios" ? (
         <ServiciosAdmin objDatos={objDatos} ejecutar={ejecutar} ejecutarApi={ejecutarApi} />
       ) : (
-        <div className="panel">
-          <h2 className="h5">Distribucion de citas por profesional</h2>
-          {objDatos.arrUsuarios
-            .filter((objFila) => objFila.strRol === "Nutricionista")
-            .map((objNut) => (
-              <div
-                className="d-flex justify-content-between border-bottom py-3"
-                key={objNut.strId}
-              >
-                <span>{objNut.strNombre}</span>
-                <strong>
-                  {
-                    objDatos.arrCitas.filter(
-                      (objCita) => objCita.strNutricionistaId === objNut.strId,
-                    ).length
-                  }
-                </strong>
-              </div>
-            ))}
-        </div>
+        <ReportesAtenciones objDatos={objDatos} />
       )}
     </>
   );
