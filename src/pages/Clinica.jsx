@@ -99,6 +99,25 @@ export default function Clinica({ objDatos, objUsuario, ejecutarApi }) {
           </div>
         ))}
       </div>
+      <section className="panel mt-4" aria-labelledby="video-alimentacion">
+        <h2 id="video-alimentacion" className="h5">Guías alimentarias para Chile</h2>
+        <div className="ratio ratio-16x9">
+          <iframe
+            src="https://www.youtube-nocookie.com/embed/tJ2z6PP0Ijc"
+            title="Guías Alimentarias para Chile - Video 1"
+            loading="lazy"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+          />
+        </div>
+        <p className="small text-secondary mt-3 mb-0">
+          Ministerio de Salud de Chile ·{" "}
+          <a href="https://www.youtube.com/watch?v=tJ2z6PP0Ijc" target="_blank" rel="noopener noreferrer">
+            Ver en YouTube
+          </a>
+        </p>
+      </section>
       <MapaClinica />
     </>
   );
