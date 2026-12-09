@@ -206,7 +206,7 @@ export default function App() {
       <Route element={<Protegida objUsuario={objUsuario} />}>
         <Route
           element={
-            <Layout objUsuario={objUsuario} cerrarSesion={cerrarSesion}
+            <Layout objUsuario={objUsuario} objDatos={objDatos} cerrarSesion={cerrarSesion}
               recargaPendiente={recargaPendiente} actualizarDatosApi={actualizarDatosApi} />
           }
         >

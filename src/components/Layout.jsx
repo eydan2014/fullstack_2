@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { NavLink, Outlet, Link, useLocation } from "react-router-dom";
 import Marca from "./Marca";
-export default function Layout({ objUsuario, cerrarSesion, recargaPendiente, actualizarDatosApi }) {
+import RecordatoriosCitas from "./RecordatoriosCitas";
+export default function Layout({ objUsuario, objDatos, cerrarSesion, recargaPendiente, actualizarDatosApi }) {
   const [boolMenu, setMenu] = useState(false);
   const { pathname: strRuta } = useLocation();
   const arrEnlaces = [
@@ -74,6 +75,9 @@ export default function Layout({ objUsuario, cerrarSesion, recargaPendiente, act
           </div>
         </nav>
       </header>
+      {objUsuario.strRol === "Paciente" && objDatos && (
+        <RecordatoriosCitas citas={objDatos.arrCitas} pacienteId={objUsuario.strId} remoto={objDatos.remoto} />
+      )}
       <main id="contenido" className="container contenido" key={strRuta}>
         {recargaPendiente && (
           <div className="alert alert-warning">
