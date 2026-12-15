@@ -2,7 +2,7 @@ import { Routes, Route, Link, Navigate } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { leerDatos, guardarDatos, restablecerDatos } from "./data/persistencia";
 import { autenticar, registrarUsuario } from "./data/operaciones";
-import { api, apiActiva, cargarDatosApi, cerrarSesionApi, datosUsuario, iniciarSesionApi, leerSesionApi } from "./data/apiNutriVida";
+import { apiActiva, cargarDatosApi, cerrarSesionApi, iniciarSesionApi, leerSesionApi, registrarPacienteApi } from "./data/apiNutriVida";
 import Protegida from "./components/Protegida";
 import Mensaje from "./components/Mensaje";
 import Layout from "./components/Layout";
@@ -131,10 +131,7 @@ export default function App() {
   }
 
   async function registrar(objFormulario) {
-    if (apiActiva) {
-      await api("/auth/registro", "POST", datosUsuario(objFormulario), false);
-      return {};
-    }
+    if (apiActiva) return registrarPacienteApi(objFormulario);
     return ejecutar((objCopia) => registrarUsuario(objCopia, objFormulario));
   }
 

@@ -2,8 +2,7 @@ import { hashSync, compareSync } from "bcryptjs";
 import { arrNutricionistas } from "./catalogo";
 import {
   validarCita,
-  rutValido,
-  correoValido,
+  validarUsuario,
   duracionServicio,
   calcularImc,
   fechaHoy,
@@ -31,12 +30,9 @@ export function registrarUsuario(
   strId = "",
 ) {
   const boolAdmin = objActor?.strRol === "Administrador";
-  const objErrores = {};
   if (strId && !boolAdmin) throw new Error("Acceso denegado.");
-  if (objFormulario.strNombre.trim().length < 3)
-    objErrores.strNombre = "Ingresa al menos 3 caracteres.";
-  if (!correoValido(objFormulario.strCorreo))
-    objErrores.strCorreo = "Ingresa un correo valido.";
+  const strRol = boolAdmin ? objFormulario.strRol : "Paciente";
+  const objErrores = validarUsuario(objFormulario, strRol, Boolean(strId));
   if (
     objDatos.arrUsuarios.some(
       (objFila) =>
@@ -45,24 +41,12 @@ export function registrarUsuario(
     )
   )
     objErrores.strCorreo = "Este correo ya esta registrado.";
-  if (!strId && (objFormulario.strClave || "").length < 8)
-    objErrores.strClave = "La clave debe tener al menos 8 caracteres.";
-  if (strId && objFormulario.strClave && objFormulario.strClave.length < 8)
-    objErrores.strClave = "La clave debe tener al menos 8 caracteres.";
-  const strRol = boolAdmin ? objFormulario.strRol : "Paciente";
   if (
     !["Paciente", "Administrador", "Secretaria", "Nutricionista"].includes(
       strRol,
     )
   )
     objErrores.strRol = "Selecciona un rol valido.";
-  if (strRol === "Paciente" && !rutValido(objFormulario.strRut || ""))
-    objErrores.strRut = "Ingresa un RUT valido con digito verificador.";
-  if (
-    strRol === "Paciente" &&
-    !/^\+?\d{9,12}$/.test(objFormulario.strTelefono || "")
-  )
-    objErrores.strTelefono = "Ingresa de 9 a 12 digitos, con + opcional.";
   if (
     strRol === "Paciente" &&
     !objErrores.strRut &&

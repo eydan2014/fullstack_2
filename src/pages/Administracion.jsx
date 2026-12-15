@@ -11,7 +11,7 @@ import Campo from "../components/Campo";
 import Seleccion from "../components/Seleccion";
 import Mensaje from "../components/Mensaje";
 import ReportesAtenciones from "./ReportesAtenciones";
-import { precioTexto } from "../utils/validaciones";
+import { precioTexto, validarUsuario } from "../utils/validaciones";
 export default function Administracion({ objDatos, ejecutar, ejecutarApi }) {
   const [strPestana, setPestana] = useState("usuarios");
   const intAtendidas = objDatos.arrCitas.filter(
@@ -98,22 +98,24 @@ function Usuarios({ objDatos, ejecutar, ejecutarApi }) {
   const [strBusqueda, setBusqueda] = useState("");
   function cambiar(strCampo, strValor) {
     setFormulario({ ...objFormulario, [strCampo]: strValor });
-    setErrores({ ...objErrores, [strCampo]: "" });
+    setErrores(strCampo === "strRol" ? {} : { ...objErrores, [strCampo]: "" });
+    setMensaje("");
   }
   async function enviar(objEvento) {
     objEvento.preventDefault();
+    setMensaje("");
     try {
-      let objResultado = {};
+      const objResultado = objDatos.remoto
+        ? validarUsuario(objFormulario, objFormulario.strRol, Boolean(strId))
+        : ejecutar((objCopia, objActor) =>
+            registrarUsuario(objCopia, objFormulario, objActor, strId));
+      setErrores(objResultado);
+      if (Object.keys(objResultado).length) return;
       if (objDatos.remoto) {
         const recurso = objFormulario.strRol === "Nutricionista" ? "/profesionales" : "/usuarios";
         await ejecutarApi(() => api(strId ? `/usuarios/${strId}` : recurso,
           strId ? "PUT" : "POST", datosUsuario(objFormulario)));
-      } else {
-        objResultado = ejecutar((objCopia, objActor) =>
-          registrarUsuario(objCopia, objFormulario, objActor, strId));
       }
-      setErrores(objResultado);
-      if (Object.keys(objResultado).length) return;
       setFormulario(objVacio);
       setId("");
       setError(false);

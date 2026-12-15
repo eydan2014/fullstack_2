@@ -28,6 +28,7 @@ export default function Sesion({
   }
   async function enviar(objEvento) {
     objEvento.preventDefault();
+    setMensaje("");
     try {
       if (boolRegistro) {
         const objResultado = await registrar(objFormulario);
@@ -37,6 +38,7 @@ export default function Sesion({
       await iniciarSesion(objFormulario.strCorreo, objFormulario.strClave);
       fnNavegar("/");
     } catch (objError) {
+      setErrores({});
       setMensaje(objError.message);
     }
   }

@@ -28,6 +28,7 @@ export function precioTexto(numPrecio) {
 export function rutValido(strRut) {
   const strLimpio = strRut.replace(/[.\-\s]/g, "").toUpperCase();
   if (!/^\d{7,8}[0-9K]$/.test(strLimpio)) return false;
+  if (strLimpio.slice(0, -1).replace(/^0+/, "").length < 7) return false;
   let intSuma = 0,
     intFactor = 2;
   for (const strDigito of strLimpio.slice(0, -1).split("").reverse()) {
@@ -41,6 +42,31 @@ export function rutValido(strRut) {
 }
 export function correoValido(strCorreo) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(strCorreo);
+}
+export function validarUsuario(objFormulario, strRol = "Paciente", boolEdicion = false) {
+  const objErrores = {};
+  const strNombre = objFormulario.strNombre.trim();
+  const strCorreo = objFormulario.strCorreo.trim();
+  const strRut = objFormulario.strRut?.trim() || "";
+  const strTelefono = objFormulario.strTelefono?.trim() || "";
+  const strClave = objFormulario.strClave || "";
+  if (strNombre.length < 3 || strNombre.length > 100)
+    objErrores.strNombre = "El nombre debe tener entre 3 y 100 caracteres.";
+  if (!correoValido(strCorreo))
+    objErrores.strCorreo = "Ingresa un correo válido.";
+  else if (strCorreo.length > 254)
+    objErrores.strCorreo = "El correo debe tener como máximo 254 caracteres.";
+  if (!boolEdicion || strClave) {
+    if (!strClave.trim() || strClave.length < 8)
+      objErrores.strClave = "La clave debe tener al menos 8 caracteres.";
+    else if (new TextEncoder().encode(strClave).length > 72)
+      objErrores.strClave = "La clave supera el límite de 72 bytes.";
+  }
+  if ((strRol === "Paciente" || strRut) && (strRut.length > 20 || !rutValido(strRut)))
+    objErrores.strRut = "Ingresa un RUT válido con dígito verificador.";
+  if ((strRol === "Paciente" || strTelefono) && !/^\+?\d{9,12}$/.test(strTelefono))
+    objErrores.strTelefono = "Ingresa de 9 a 12 dígitos, con + opcional.";
+  return objErrores;
 }
 export function calcularImc(numPeso, numAltura) {
   return Number((numPeso / (numAltura / 100) ** 2).toFixed(2));

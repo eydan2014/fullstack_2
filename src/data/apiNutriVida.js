@@ -1,3 +1,5 @@
+import { validarUsuario } from "../utils/validaciones";
+
 export const apiActiva = Boolean(import.meta.env.VITE_NUTRIVIDA_API);
 const base = (import.meta.env.VITE_NUTRIVIDA_API || "").replace(/\/$/, "");
 const claveSesion = "nutrivida_api_sesion";
@@ -23,9 +25,10 @@ function guardarSesion(sesion) {
 }
 
 class ErrorApi extends Error {
-  constructor(mensaje, estado) {
+  constructor(mensaje, estado, errores) {
     super(mensaje);
     this.estado = estado;
+    this.errores = errores;
   }
 }
 
@@ -60,7 +63,11 @@ export async function api(ruta, metodo = "GET", cuerpo, autenticar = true, reint
   if (respuesta.status === 204) return;
   const datos = await respuesta.json().catch(() => null);
   if (!respuesta.ok) {
-    throw new ErrorApi(datos?.detail || datos?.message || `Solicitud rechazada (${respuesta.status}).`, respuesta.status);
+    throw new ErrorApi(
+      datos?.detail || datos?.message || `Solicitud rechazada (${respuesta.status}).`,
+      respuesta.status,
+      datos?.errores,
+    );
   }
   return datos;
 }
@@ -84,6 +91,26 @@ export function datosUsuario(formulario) {
     clave: formulario.strClave,
     rol: formulario.strRol?.toUpperCase(),
   };
+}
+
+export async function registrarPacienteApi(formulario) {
+  const errores = validarUsuario(formulario);
+  if (Object.keys(errores).length) return errores;
+  try {
+    await api("/auth/registro", "POST", datosUsuario(formulario), false);
+  } catch (error) {
+    if (error.estado !== 400 || !error.errores) throw error;
+    const campos = {
+      nombre: "strNombre", correo: "strCorreo", rut: "strRut",
+      telefono: "strTelefono", clave: "strClave",
+    };
+    for (const [campo, clave] of Object.entries(campos)) {
+      const mensaje = error.errores[campo];
+      if (typeof mensaje === "string" && mensaje.trim()) errores[clave] = mensaje;
+    }
+    if (!Object.keys(errores).length) throw error;
+  }
+  return errores;
 }
 
 function usuario(datos) {
