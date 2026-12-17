@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet, Link, useLocation } from "react-router-dom";
 import Marca from "./Marca";
 import RecordatoriosCitas from "./RecordatoriosCitas";
-export default function Layout({ objUsuario, objDatos, cerrarSesion, recargaPendiente, actualizarDatosApi }) {
+export default function Layout({ objUsuario, objDatos, cerrarSesion, recargaPendiente, actualizarDatosApi, onActualizarCitas }) {
   const [boolMenu, setMenu] = useState(false);
-  const { pathname: strRuta } = useLocation();
+  const { pathname: strRuta, key } = useLocation();
+  useEffect(() => {
+    setMenu(false);
+  }, [key]);
   const arrEnlaces = [
     ["/", "Inicio"],
     ["/servicios", "Servicios"],
@@ -21,8 +24,10 @@ export default function Layout({ objUsuario, objDatos, cerrarSesion, recargaPend
       ["/nutricionista", "Mi agenda"],
       ["/fichas", "Fichas"],
     );
-  if (objUsuario.strRol === "Administrador")
+  if (objUsuario.strRol === "Administrador") {
+    arrEnlaces.splice(2, 2, ["/las-citas", "Agenda"], ["/fichas", "Fichas"]);
     arrEnlaces.push(["/admin", "Administracion"]);
+  }
   return (
     <>
       <a className="visually-hidden-focusable skip" href="#contenido">
@@ -39,7 +44,7 @@ export default function Layout({ objUsuario, objDatos, cerrarSesion, recargaPend
           <button
             className="navbar-toggler"
             type="button"
-            aria-label="Abrir menu"
+            aria-label={boolMenu ? "Cerrar menú" : "Abrir menú"}
             aria-expanded={boolMenu}
             aria-controls="menu"
             onClick={() => setMenu(!boolMenu)}
@@ -57,7 +62,6 @@ export default function Layout({ objUsuario, objDatos, cerrarSesion, recargaPend
                   to={strHref}
                   key={strHref}
                   className="nav-link"
-                  onClick={() => setMenu(false)}
                 >
                   {strTexto}
                 </NavLink>
@@ -76,12 +80,17 @@ export default function Layout({ objUsuario, objDatos, cerrarSesion, recargaPend
         </nav>
       </header>
       {objUsuario.strRol === "Paciente" && objDatos && (
-        <RecordatoriosCitas citas={objDatos.arrCitas} pacienteId={objUsuario.strId} remoto={objDatos.remoto} />
+        <RecordatoriosCitas citas={objDatos.arrCitas} pacienteId={objUsuario.strId}
+          remoto={objDatos.remoto} onActualizarCitas={onActualizarCitas} />
       )}
       <main id="contenido" className="container contenido" key={strRuta}>
         {recargaPendiente && (
           <div className="alert alert-warning">
-            <p role="status" className="mb-2">El cambio se guardó, pero la vista quedó desactualizada.</p>
+            <p role="status" className="mb-2">
+              {recargaPendiente === "guardado"
+                ? "El cambio se guardó, pero la vista quedó desactualizada."
+                : "No se pudieron actualizar las citas. Vuelve a intentarlo."}
+            </p>
             <button className="btn btn-sm btn-outline-primary" onClick={actualizarDatosApi}>
               Actualizar datos
             </button>

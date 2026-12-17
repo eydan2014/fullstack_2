@@ -1,5 +1,5 @@
 import { Routes, Route, Link, Navigate } from "react-router-dom";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { leerDatos, guardarDatos, restablecerDatos } from "./data/persistencia";
 import { autenticar, registrarUsuario } from "./data/operaciones";
 import { apiActiva, cargarDatosApi, cerrarSesionApi, iniciarSesionApi, leerSesionApi, registrarPacienteApi } from "./data/apiNutriVida";
@@ -81,7 +81,11 @@ export default function App() {
     return () => { vigente = false; };
   }, []);
 
-  async function actualizarDatosApi() {
+  const actualizarCitas = useCallback(arrCitas => {
+    setDatos(datos => datos?.remoto ? { ...datos, arrCitas } : datos);
+  }, []);
+
+  async function actualizarDatosApi(guardado = true) {
     const version = ++versionRecarga.current;
     try {
       const datos = await cargarDatosApi();
@@ -90,13 +94,21 @@ export default function App() {
         setRecargaPendiente(false);
       }
     } catch {
-      if (version === versionRecarga.current) setRecargaPendiente(true);
+      if (version === versionRecarga.current && leerSesionApi())
+        setRecargaPendiente(guardado ? "guardado" : "conflicto");
     }
   }
 
   async function ejecutarApi(operacion, aplicarResultado) {
     const sesion = leerSesionApi()?.usuario.id;
-    const resultado = await operacion();
+    let resultado;
+    try {
+      resultado = await operacion();
+    } catch (error) {
+      if (error.estado === 409 && error.ruta?.startsWith("/citas") && sesion === leerSesionApi()?.usuario.id)
+        await actualizarDatosApi(false);
+      throw error;
+    }
     if (!sesion || leerSesionApi()?.usuario.id !== sesion) return resultado;
     if (aplicarResultado) {
       setDatos(datos => datos ? aplicarResultado(datos, resultado) : datos);
@@ -224,7 +236,8 @@ export default function App() {
         <Route
           element={
             <Layout objUsuario={objUsuario} objDatos={objDatos} cerrarSesion={cerrarSesion}
-              recargaPendiente={recargaPendiente} actualizarDatosApi={actualizarDatosApi} />
+              onActualizarCitas={actualizarCitas} recargaPendiente={recargaPendiente}
+              actualizarDatosApi={() => actualizarDatosApi(recargaPendiente === "guardado")} />
           }
         >
           <Route

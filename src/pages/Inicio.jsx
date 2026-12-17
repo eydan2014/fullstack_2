@@ -1,24 +1,14 @@
 import { Link } from "react-router-dom";
 import { citasVisibles } from "../data/operaciones";
-import { arrNutricionistas } from "../data/catalogo";
 import TarjetaServicio from "../components/TarjetaServicio";
 import Estado from "../components/Estado";
-import { fechaTexto, fechaHoy } from "../utils/validaciones";
+import { citasProximas, fechaTexto, profesionalesActivos } from "../utils/validaciones";
+import useAhora from "../utils/useAhora";
 export default function Inicio({ objDatos, objUsuario }) {
-  const arrCitas = citasVisibles(objDatos, objUsuario);
-  const arrProximas = arrCitas
-    .filter(
-      (objCita) =>
-        objCita.strFecha >= fechaHoy() &&
-        ["Pendiente", "Confirmada", "Reprogramacion"].includes(
-          objCita.strEstado,
-        ),
-    )
-    .sort((objA, objB) =>
-      (objA.strFecha + objA.strHora).localeCompare(
-        objB.strFecha + objB.strHora,
-      ),
-    );
+  const ahora = useAhora();
+  const profesionales = profesionalesActivos(objDatos);
+  const total = profesionales.length;
+  const arrProximas = citasProximas(citasVisibles(objDatos, objUsuario), ahora);
   const objProxima = arrProximas[0];
   return (
     <>
@@ -67,9 +57,9 @@ export default function Inicio({ objDatos, objUsuario }) {
               <p>
                 {objProxima.strHora} hrs ·{" "}
                 {
-                  (objDatos.arrProfesionales || arrNutricionistas).find(
+                  objProxima.strNutricionistaNombre || profesionales.find(
                     (objNut) => objNut.strId === objProxima.strNutricionistaId,
-                  )?.strNombre
+                  )?.strNombre || "Profesional no disponible"
                 }
               </p>
               <Estado strEstado={objProxima.strEstado} />
@@ -106,9 +96,9 @@ export default function Inicio({ objDatos, objUsuario }) {
         </div>
         <div className="col-md-4">
           <div className="estadistica">
-            <span className="numero">04</span>
+            <span className="numero">{total}</span>
             <div>
-              <strong>Profesionales</strong>
+              <strong>{total === 1 ? "Profesional" : "Profesionales"}</strong>
               <p>Un equipo para acompañarte</p>
             </div>
           </div>
@@ -131,10 +121,16 @@ export default function Inicio({ objDatos, objUsuario }) {
       <section className="franja mt-5">
         <div>
           <p className="etiqueta">UN EQUIPO CERCA DE TI</p>
-          <h2 className="h3">Cuatro profesionales. Un mismo compromiso.</h2>
-          <p className="mb-0 text-secondary">
-            Conoce sus especialidades y encuentra la atencion que necesitas.
-          </p>
+          <h2 className="h3">
+            {total
+              ? `${total} ${total === 1 ? "profesional" : "profesionales"}. Un mismo compromiso.`
+              : "No hay profesionales disponibles."}
+          </h2>
+          {total > 0 && (
+            <p className="mb-0 text-secondary">
+              Conoce sus especialidades y encuentra la atencion que necesitas.
+            </p>
+          )}
         </div>
         <Link to="/clinica" className="btn btn-outline-primary">
           Conocer la clinica

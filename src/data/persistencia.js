@@ -56,6 +56,8 @@ export function crearDatosIniciales() {
         strNutricionistaId: "NUT001",
         strServicioId: "CN001",
         strServicioNombre: arrServiciosIniciales[0].strNombre,
+        strServicioTipo: arrServiciosIniciales[0].strTipo,
+        strServicioModalidad: arrServiciosIniciales[0].strModalidad,
         numPrecio: 35000,
         intDuracion: 50,
         strFecha,
@@ -122,6 +124,12 @@ export function leerDatos() {
       ].every((strClave) => Array.isArray(objDatos[strClave]))
     )
       throw new Error();
+    for (const cita of objDatos.arrCitas) {
+      if (cita.strServicioTipo && cita.strServicioModalidad) continue;
+      const servicio = objDatos.arrServicios.find(item => item.strId === cita.strServicioId);
+      cita.strServicioTipo ??= servicio?.strTipo;
+      cita.strServicioModalidad ??= servicio?.strModalidad;
+    }
     return objDatos;
   } catch {
     throw new Error(

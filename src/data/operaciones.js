@@ -4,6 +4,8 @@ import {
   validarCita,
   validarUsuario,
   duracionServicio,
+  duracionEnMinutos,
+  citaFutura,
   calcularImc,
   fechaHoy,
   fechaValida,
@@ -23,6 +25,16 @@ export function autenticar(objDatos, strCorreo, strClave) {
     throw new Error("Correo o clave incorrectos, o cuenta desactivada.");
   return objUsuario.strId;
 }
+function rutNormalizado(valor) {
+  return (valor || "").replace(/[.\s-]/g, "").replace(/^0+/, "").toUpperCase();
+}
+
+function pacienteConCitas(datos, id) {
+  return datos.arrCitas.some(cita =>
+    cita.strPacienteId === id && !["Cancelada", "Atendida", "Inasistencia"].includes(cita.strEstado),
+  );
+}
+
 export function registrarUsuario(
   objDatos,
   objFormulario,
@@ -48,13 +60,10 @@ export function registrarUsuario(
   )
     objErrores.strRol = "Selecciona un rol valido.";
   if (
-    strRol === "Paciente" &&
+    objFormulario.strRut?.trim() &&
     !objErrores.strRut &&
-    objDatos.arrUsuarios.some(
-      (objFila) =>
-        objFila.strId !== strId &&
-        (objFila.strRut || "").replace(/[.\-\s]/g, "").toUpperCase() ===
-          (objFormulario.strRut || "").replace(/[.\-\s]/g, "").toUpperCase(),
+    objDatos.arrUsuarios.some(fila =>
+      fila.strId !== strId && rutNormalizado(fila.strRut) === rutNormalizado(objFormulario.strRut),
     )
   )
     objErrores.strRut = "Este RUT ya esta registrado.";
@@ -63,6 +72,8 @@ export function registrarUsuario(
     (objFila) => objFila.strId === strId,
   );
   if (strId && !objAnterior) throw new Error("Usuario no encontrado.");
+  if (objAnterior?.strRol === "Paciente" && strRol !== "Paciente" && pacienteConCitas(objDatos, strId))
+    throw new Error("Resuelve las citas activas antes de cambiar el rol del paciente.");
   if (objAnterior?.strRol === "Nutricionista" && strRol !== "Nutricionista")
     throw new Error("Los profesionales del directorio conservan su rol.");
   if (
@@ -70,7 +81,7 @@ export function registrarUsuario(
     !arrNutricionistas.some((objNut) => objNut.strId === strId)
   )
     throw new Error(
-      "Usa una de las cuatro cuentas profesionales del catalogo.",
+      "Usa una cuenta profesional del directorio.",
     );
   if (objActor?.strId === strId && strRol !== "Administrador")
     throw new Error("No puedes quitarte el rol de administrador.");
@@ -134,10 +145,9 @@ export function guardarCita(objDatos, objUsuario, objFormulario, strId = "") {
     ["Atendida", "Cancelada", "Inasistencia"].includes(objAnterior.strEstado)
   )
     throw new Error("Esta cita ya esta cerrada.");
-  const strPacienteId =
-    objUsuario.strRol === "Paciente"
-      ? objUsuario.strId
-      : objFormulario.strPacienteId;
+  if (objAnterior && objFormulario.strPacienteId !== objAnterior.strPacienteId)
+    throw new Error("No puedes cambiar el paciente de una cita.");
+  const strPacienteId = objUsuario.strRol === "Paciente" ? objUsuario.strId : objFormulario.strPacienteId;
   if (
     !objDatos.arrUsuarios.some(
       (objFila) =>
@@ -165,20 +175,20 @@ export function guardarCita(objDatos, objUsuario, objFormulario, strId = "") {
       (objFila) =>
         objFila.strPacienteId === strPacienteId &&
         objFila.strEstado === "Atendida" &&
-        objDatos.arrServicios
-          .find((objServicio) => objServicio.strId === objFila.strServicioId)
-          ?.strModalidad.startsWith("Presencial"),
+        objFila.strServicioTipo?.trim().toLowerCase() === "consulta" &&
+        objFila.strServicioModalidad?.trim().toLowerCase() === "presencial",
     )
   )
     throw new Error(
       "La teleconsulta requiere una consulta presencial previa atendida.",
     );
+  const conservar = objAnterior && objAnterior.strServicioId === objServicio?.strId;
   const objCita = { ...objFormulario, strPacienteId };
   const objErrores = validarCita(
     objCita,
     objDatos.arrCitas,
     arrNutricionistas,
-    objServicio,
+    conservar ? { ...objServicio, strDuracion: objAnterior.intDuracion } : objServicio,
     strId,
   );
   if (Object.keys(objErrores).length) return objErrores;
@@ -186,9 +196,11 @@ export function guardarCita(objDatos, objUsuario, objFormulario, strId = "") {
     ...objCita,
     strId: strId || nuevoId("CITA"),
     strEstado: strId ? "Reprogramacion" : "Pendiente",
-    strServicioNombre: objServicio.strNombre,
-    numPrecio: objServicio.numPrecio,
-    intDuracion: duracionServicio(objServicio),
+    strServicioNombre: conservar ? objAnterior.strServicioNombre : objServicio.strNombre,
+    strServicioTipo: conservar ? objAnterior.strServicioTipo : objServicio.strTipo,
+    strServicioModalidad: conservar ? objAnterior.strServicioModalidad : objServicio.strModalidad,
+    numPrecio: conservar ? objAnterior.numPrecio : objServicio.numPrecio,
+    intDuracion: conservar ? objAnterior.intDuracion : duracionServicio(objServicio),
   };
   if (strId)
     objDatos.arrCitas = objDatos.arrCitas.map((objFila) =>
@@ -212,24 +224,12 @@ export function cambiarEstado(objDatos, objUsuario, strId, strEstado) {
     throw new Error("Estado no valido.");
   if (
     ["Atendida", "Inasistencia"].includes(strEstado) &&
-    new Date(`${objCita.strFecha}T${objCita.strHora}`) > new Date()
+    citaFutura(objCita)
   )
     throw new Error("No puedes cerrar una atencion futura.");
   objCita.strEstado = strEstado;
 }
-export function guardarMedicion(
-  objDatos,
-  objUsuario,
-  objFormulario,
-  strId = "",
-) {
-  if (
-    !["Administrador", "Nutricionista"].includes(objUsuario.strRol) ||
-    !pacientesVisibles(objDatos, objUsuario).some(
-      (objFila) => objFila.strId === objFormulario.strPacienteId,
-    )
-  )
-    throw new Error("No tienes acceso a este paciente.");
+export function validarMedicion(objFormulario) {
   const objErrores = {};
   if (
     !fechaValida(objFormulario.strFecha) ||
@@ -244,7 +244,31 @@ export function guardarMedicion(
     const numValor = Number(objFormulario[strCampo]);
     if (!Number.isFinite(numValor) || numValor < numMin || numValor > numMax)
       objErrores[strCampo] = `Ingresa un valor entre ${numMin} y ${numMax}.`;
+    else if (!/^\d+(?:\.\d{1,2})?$/.test(String(objFormulario[strCampo])))
+      objErrores[strCampo] = "Usa hasta dos decimales.";
   }
+  return objErrores;
+}
+
+export function validarPlan(contenido) {
+  return contenido.trim().length < 10 || contenido.length > 3000
+    ? "Escribe un plan de 10 a 3000 caracteres." : "";
+}
+
+export function guardarMedicion(
+  objDatos,
+  objUsuario,
+  objFormulario,
+  strId = "",
+) {
+  if (
+    !["Administrador", "Nutricionista"].includes(objUsuario.strRol) ||
+    !pacientesVisibles(objDatos, objUsuario).some(
+      (objFila) => objFila.strId === objFormulario.strPacienteId && objFila.boolActivo,
+    )
+  )
+    throw new Error("No tienes acceso a este paciente.");
+  const objErrores = validarMedicion(objFormulario);
   if (Object.keys(objErrores).length) return objErrores;
   const objAnterior = objDatos.arrMediciones.find(
     (objFila) => objFila.strId === strId,
@@ -280,12 +304,12 @@ export function guardarPlan(objDatos, objUsuario, strPacienteId, strContenido) {
   if (
     !["Administrador", "Nutricionista"].includes(objUsuario.strRol) ||
     !pacientesVisibles(objDatos, objUsuario).some(
-      (objFila) => objFila.strId === strPacienteId,
+      (objFila) => objFila.strId === strPacienteId && objFila.boolActivo,
     )
   )
     throw new Error("No tienes acceso a este paciente.");
-  if (strContenido.trim().length < 10 || strContenido.length > 3000)
-    throw new Error("Escribe un plan de 10 a 3000 caracteres.");
+  const error = validarPlan(strContenido);
+  if (error) throw new Error(error);
   objDatos.arrPlanes.push({
     strId: nuevoId("PLAN"),
     strPacienteId,
@@ -302,6 +326,8 @@ export function guardarServicio(
 ) {
   if (objUsuario.strRol !== "Administrador")
     throw new Error("Acceso denegado.");
+  if (duracionEnMinutos(objFormulario.strDuracion) === null)
+    throw new Error("Ingresa una duración de 1 a 1440 minutos enteros.");
   if (
     !/^[A-Z]{2}\d{3}$/.test(objFormulario.strId) ||
     objFormulario.strNombre.trim().length < 4 ||
@@ -354,8 +380,10 @@ export function alternarUsuario(objDatos, objActor, strId) {
     (objFila) => objFila.strId === strId,
   );
   if (!objUsuario) throw new Error("Usuario no encontrado.");
+  if (objUsuario.boolActivo && objUsuario.strRol === "Paciente" && pacienteConCitas(objDatos, strId))
+    throw new Error("Resuelve las citas activas antes de desactivar al paciente.");
   if (
-    objUsuario.strRol === "Nutricionista" &&
+    objUsuario.boolActivo && objUsuario.strRol === "Nutricionista" &&
     objDatos.arrCitas.some(
       (objFila) =>
         objFila.strNutricionistaId === strId &&

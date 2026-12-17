@@ -1,8 +1,49 @@
 // Prefijos: str=texto, int=entero, num=decimal, bool=booleano,
 // arr=arreglo, obj=objeto, elm=elemento HTML, reg=expresion regular.
+import { arrNutricionistas } from "../data/catalogo";
+
+const formatoSantiago = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Santiago",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+export function fechaHoraSantiago(fecha = new Date()) {
+  return formatoSantiago.format(fecha);
+}
 export function fechaHoy() {
-  const objFecha = new Date();
-  return `${objFecha.getFullYear()}-${String(objFecha.getMonth() + 1).padStart(2, "0")}-${String(objFecha.getDate()).padStart(2, "0")}`;
+  return fechaHoraSantiago().slice(0, 10);
+}
+function horarioCita(cita) {
+  return `${cita.strFecha} ${cita.strHora}:00`;
+}
+export function citaFutura(cita, ahora = new Date()) {
+  return horarioCita(cita) > fechaHoraSantiago(ahora);
+}
+export function citasProximas(citas, ahora = new Date(), limite = null) {
+  const inicio = fechaHoraSantiago(ahora);
+  const fin = limite && fechaHoraSantiago(limite);
+  return citas
+    .filter(cita => {
+      const horario = horarioCita(cita);
+      return ["Pendiente", "Confirmada", "Reprogramacion"].includes(cita.strEstado)
+        && horario > inicio && (!fin || horario <= fin);
+    })
+    .sort((a, b) => horarioCita(a).localeCompare(horarioCita(b)));
+}
+export function profesionalesActivos(objDatos) {
+  if (objDatos.arrProfesionales) return objDatos.arrProfesionales;
+  const activos = new Map(objDatos.arrUsuarios
+    .filter(usuario => usuario.boolActivo && usuario.strRol === "Nutricionista")
+    .map(usuario => [usuario.strId, usuario.strNombre]));
+  return arrNutricionistas
+    .filter(profesional => activos.has(profesional.strId))
+    .map(profesional => ({ ...profesional, strNombre: activos.get(profesional.strId) }));
 }
 export function fechaValida(strFecha) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(strFecha || "")) return false;
@@ -75,8 +116,14 @@ export function minutos(strHora) {
   const arrPartes = strHora.split(":").map(Number);
   return arrPartes[0] * 60 + arrPartes[1];
 }
+export function duracionEnMinutos(texto) {
+  if (typeof texto !== "string" && typeof texto !== "number") return null;
+  const resultado = /^(\d+)(?:\s*min(?:utos)?)?$/i.exec(String(texto).trim());
+  const valor = resultado && Number(resultado[1]);
+  return valor >= 1 && valor <= 1440 ? valor : null;
+}
 export function duracionServicio(objServicio) {
-  return parseInt(objServicio.strDuracion, 10) || 50;
+  return duracionEnMinutos(objServicio.strDuracion) ?? 50;
 }
 export function validarCita(
   objCita,
@@ -116,7 +163,7 @@ export function validarCita(
   if (
     !objErrores.strFecha &&
     !objErrores.strHora &&
-    new Date(`${objCita.strFecha}T${objCita.strHora}:00`) <= new Date()
+    !citaFutura(objCita)
   )
     objErrores.strHora = "La hora debe estar en el futuro.";
   if (

@@ -7,12 +7,12 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { guardarCita, citasVisibles } from "../data/operaciones";
-import { arrNutricionistas } from "../data/catalogo";
 import {
   validarCita,
   precioTexto,
   fechaTexto,
   fechaHoy,
+  profesionalesActivos,
 } from "../utils/validaciones";
 import Campo from "../components/Campo";
 import Seleccion from "../components/Seleccion";
@@ -40,44 +40,69 @@ export default function Agendar({ objDatos, objUsuario, ejecutar, ejecutarApi })
   const [objErrores, setErrores] = useState({});
   const [strError, setError] = useState("");
   const [boolResumen, setResumen] = useState(false);
-  const objServicio = objDatos.arrServicios.find(
-    (objFila) => objFila.strId === objFormulario.strServicioId,
+  const { strFecha, strServicioId, strNutricionistaId, strPacienteId } = objFormulario;
+  const gestor = objUsuario.strRol !== "Paciente";
+  const pacientes = objDatos.arrUsuarios.filter(
+    usuario => usuario.strRol === "Paciente" && usuario.boolActivo,
   );
-  const profesionales = objDatos.arrProfesionales || arrNutricionistas;
-  const objNut = profesionales.find(
-    (objFila) => objFila.strId === objFormulario.strNutricionistaId,
+  const paciente = gestor ? pacientes.find(usuario => usuario.strId === strPacienteId) : objUsuario;
+  const servicios = objDatos.arrServicios.map(servicio =>
+    objAnterior && objAnterior.strServicioId === servicio.strId
+      ? {
+          ...servicio,
+          strNombre: objAnterior.strServicioNombre,
+          numPrecio: objAnterior.numPrecio,
+          strDuracion: `${objAnterior.intDuracion} min`,
+        }
+      : servicio,
   );
-  const arrProfesionales = profesionales.filter((objNut) =>
-    objDatos.arrUsuarios.some(
-      (objFila) => objFila.strId === objNut.strId && objFila.boolActivo,
-    ),
-  );
+  const objServicio = servicios.find(servicio => servicio.strId === strServicioId);
+  const arrProfesionales = profesionalesActivos(objDatos);
+  const objNut = arrProfesionales.find(profesional => profesional.strId === strNutricionistaId);
+  const cerrada = ["Atendida", "Cancelada", "Inasistencia"].includes(objAnterior?.strEstado);
+  const desactualizada = objAnterior && objAnterior.version !== objFormulario.version;
+  const puedeConsultar = Boolean(objDatos.remoto && !cerrada && !desactualizada &&
+    paciente && objServicio && objNut && strFecha);
   const [horas, setHoras] = useState(null);
+  const [revision, setRevision] = useState(0);
   const [guardando, setGuardando] = useState(false);
-  const { strFecha, strServicioId, strNutricionistaId } = objFormulario;
   useEffect(() => {
-    if (!objDatos.remoto || !strFecha || !strServicioId || !strNutricionistaId) return;
+    if (!puedeConsultar) return;
     let vigente = true;
     const consulta = new URLSearchParams({
       fecha: strFecha, servicioId: strServicioId, ...(strId && { citaId: strId }),
+      ...(gestor && { pacienteId: strPacienteId }),
     });
     api(`/profesionales/${strNutricionistaId}/disponibilidad?${consulta}`)
-      .then(datos => { if (vigente) setHoras(datos.map(hora => hora.slice(0, 5))); })
-      .catch(error => { if (vigente) setError(error.message); });
+      .then(datos => {
+        if (!vigente) return;
+        const disponibles = datos.map(hora => hora.slice(0, 5));
+        setHoras(disponibles);
+        setFormulario(actual => actual.strHora && !disponibles.includes(actual.strHora)
+          ? { ...actual, strHora: "" } : actual);
+      })
+      .catch(error => {
+        if (!vigente) return;
+        setHoras([]);
+        setFormulario(actual => ({ ...actual, strHora: "" }));
+        setError(error.message);
+      });
     return () => { vigente = false; };
-  }, [objDatos.remoto, strFecha, strServicioId, strNutricionistaId, strId]);
-  if (strId && !objAnterior)
+  }, [puedeConsultar, gestor, strPacienteId, strFecha, strServicioId, strNutricionistaId, strId, revision]);
+  if (strId && (!objAnterior || cerrada || (desactualizada && !guardando)))
     return (
       <>
-        <Titulo strTitulo="Cita no encontrada" />
-        <Link to="/las-citas">Volver a mis citas</Link>
+        <Titulo strTitulo={!objAnterior ? "Cita no encontrada" : cerrada ? "Cita cerrada" : "La cita cambió"} />
+        {desactualizada && <Mensaje strTexto="Revisa los datos actuales antes de reprogramar." strTipo="danger" />}
+        <Link to="/las-citas">Volver a las citas</Link>
       </>
     );
   function cambiar(strCampo, strValor) {
-    const cambiaHorario = objDatos.remoto && ["strFecha", "strServicioId", "strNutricionistaId"].includes(strCampo);
+    if (objFormulario[strCampo] === strValor || (strId && strCampo === "strPacienteId")) return;
+    const cambiaHorario = objDatos.remoto && ["strFecha", "strServicioId", "strNutricionistaId", "strPacienteId"].includes(strCampo);
     if (cambiaHorario) setHoras(null);
     setFormulario({ ...objFormulario, ...(cambiaHorario && { strHora: "" }), [strCampo]: strValor });
-    setErrores({ ...objErrores, [strCampo]: "" });
+    setErrores({ ...objErrores, ...(cambiaHorario && { strHora: "" }), [strCampo]: "" });
     setError("");
   }
   function revisar(objEvento) {
@@ -89,8 +114,10 @@ export default function Agendar({ objDatos, objUsuario, ejecutar, ejecutarApi })
       objServicio,
       strId,
     );
-    if (!objFormulario.strPacienteId)
-      objResultado.strPacienteId = "Selecciona un paciente.";
+    if (!paciente)
+      objResultado.strPacienteId = "Selecciona un paciente activo.";
+    if (objDatos.remoto && !horas?.includes(objFormulario.strHora))
+      objResultado.strHora = "Selecciona una hora disponible.";
     setErrores(objResultado);
     if (!Object.keys(objResultado).length) setResumen(true);
   }
@@ -132,6 +159,12 @@ export default function Agendar({ objDatos, objUsuario, ejecutar, ejecutarApi })
       fnNavegar(`/solicitud/${strGuardada}`);
     } catch (objError) {
       setError(objError.message);
+      if (objError.estado === 409 || objError.estado === 400) {
+        setResumen(false);
+        setHoras(null);
+        setFormulario(actual => ({ ...actual, strHora: "" }));
+        setRevision(actual => actual + 1);
+      }
     } finally {
       setGuardando(false);
     }
@@ -144,10 +177,16 @@ export default function Agendar({ objDatos, objUsuario, ejecutar, ejecutarApi })
         strDescripcion="1. Selecciona tu atencion   /   2. Revisa y confirma"
       />
       <Mensaje strTexto={strError} strTipo="danger" />
-      {boolResumen ? (
+      {boolResumen && paciente && objServicio && objNut ? (
         <section className="panel detalle">
           <h2 className="h4">Revisa tu solicitud</h2>
           <dl className="row mt-4">
+            {gestor && (
+              <>
+                <dt className="col-sm-4">Paciente</dt>
+                <dd className="col-sm-8">{paciente.strNombre}</dd>
+              </>
+            )}
             <dt className="col-sm-4">Servicio</dt>
             <dd className="col-sm-8">{objServicio.strNombre}</dd>
             <dt className="col-sm-4">Profesional</dt>
@@ -166,7 +205,7 @@ export default function Agendar({ objDatos, objUsuario, ejecutar, ejecutarApi })
             el horario. No se realiza ningun cobro.
           </p>
           <div className="d-flex gap-2">
-            <button className="btn btn-light" onClick={() => setResumen(false)}>
+            <button className="btn btn-light" onClick={() => setResumen(false)} disabled={guardando}>
               Volver y corregir
             </button>
             <button className="btn btn-primary" onClick={confirmar} disabled={guardando}>
@@ -178,10 +217,11 @@ export default function Agendar({ objDatos, objUsuario, ejecutar, ejecutarApi })
         <div className="row g-4">
           <div className="col-lg-8">
             <form noValidate onSubmit={revisar} className="panel">
-              {objUsuario.strRol !== "Paciente" && (
+              {gestor && (
                 <Seleccion
                   strId="paciente"
                   strEtiqueta="Paciente"
+                  disabled={Boolean(strId)}
                   value={objFormulario.strPacienteId}
                   onChange={(objEvento) =>
                     cambiar("strPacienteId", objEvento.target.value)
@@ -189,16 +229,11 @@ export default function Agendar({ objDatos, objUsuario, ejecutar, ejecutarApi })
                   strError={objErrores.strPacienteId}
                 >
                   <option value="">Selecciona un paciente</option>
-                  {objDatos.arrUsuarios
-                    .filter(
-                      (objFila) =>
-                        objFila.strRol === "Paciente" && objFila.boolActivo,
-                    )
-                    .map((objFila) => (
-                      <option key={objFila.strId} value={objFila.strId}>
-                        {objFila.strNombre}
-                      </option>
-                    ))}
+                  {pacientes.map((objFila) => (
+                    <option key={objFila.strId} value={objFila.strId}>
+                      {objFila.strNombre}
+                    </option>
+                  ))}
                 </Seleccion>
               )}
               <Seleccion
@@ -211,7 +246,7 @@ export default function Agendar({ objDatos, objUsuario, ejecutar, ejecutarApi })
                 strError={objErrores.strServicioId}
               >
                 <option value="">Selecciona un servicio</option>
-                {objDatos.arrServicios.map((objFila) => (
+                {servicios.map((objFila) => (
                   <option key={objFila.strId} value={objFila.strId}>
                     {objFila.strNombre} · {precioTexto(objFila.numPrecio)}
                   </option>
@@ -259,7 +294,8 @@ export default function Agendar({ objDatos, objUsuario, ejecutar, ejecutarApi })
                       onChange={evento => cambiar("strHora", evento.target.value)}
                       disabled={!horas?.length} strError={objErrores.strHora}>
                       <option value="">{horas?.length ? "Selecciona una hora" :
-                        horas ? "Sin horas disponibles" : "Selecciona servicio, profesional y fecha"}</option>
+                        horas ? "Sin horas disponibles" : puedeConsultar ? "Consultando horarios…" :
+                        gestor && !paciente ? "Selecciona un paciente" : "Selecciona servicio, profesional y fecha"}</option>
                       {horas?.map(hora => <option key={hora}>{hora}</option>)}
                     </Seleccion>
                   ) : (

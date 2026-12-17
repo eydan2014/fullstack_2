@@ -31,10 +31,11 @@ function finalizarSesion(token) {
 }
 
 class ErrorApi extends Error {
-  constructor(mensaje, estado, errores) {
+  constructor(mensaje, estado, errores, ruta) {
     super(mensaje);
     this.estado = estado;
     this.errores = errores;
+    this.ruta = ruta;
   }
 }
 
@@ -75,6 +76,7 @@ export async function api(ruta, metodo = "GET", cuerpo, autenticar = true, reint
       datos?.detail || datos?.message || `Solicitud rechazada (${respuesta.status}).`,
       respuesta.status,
       datos?.errores,
+      ruta,
     );
   }
   return datos;
@@ -166,9 +168,11 @@ export async function cargarDatosApi() {
     api("/citas"),
     cuenta.rol === "SECRETARIA" ? { mediciones: [], planes: [] } : api("/historial"),
   ]);
+  const catalogo = servicios.map(servicio);
   return {
     remoto: true,
-    arrServicios: servicios.filter(item => item.activo).map(servicio),
+    arrServicios: catalogo.filter(item => item.boolActivo),
+    arrServiciosAdmin: administrador ? catalogo : undefined,
     arrUsuarios: [...new Map([
       ...profesionales.map(item => usuario({ ...item, rol: "NUTRICIONISTA" })),
       ...pacientes.map(item => usuario({ ...item, rol: "PACIENTE" })),
@@ -192,7 +196,7 @@ export async function cargarDatosApi() {
     })),
     arrPlanes: historial.planes.map(item => ({
       strId: item.id, strPacienteId: item.pacienteId, strNutricionistaId: item.profesionalId,
-      strFecha: item.fecha, strContenido: item.contenido,
+      strFecha: item.fecha, strContenido: item.contenido, strNutricionistaNombre: item.profesionalNombre,
     })),
   };
 }
@@ -200,6 +204,8 @@ export async function cargarDatosApi() {
 export function citaDesdeApi(item) {
   return {
     strId: item.id, strPacienteId: item.pacienteId, strNutricionistaId: item.profesionalId,
+    strPacienteNombre: item.pacienteNombre, strNutricionistaNombre: item.profesionalNombre,
+    version: item.version,
     strServicioId: item.servicioId, strFecha: item.fecha, strHora: item.hora.slice(0, 5),
     strMotivo: item.motivo, strEstado: estados[item.estado] ?? item.estado,
     intDuracion: item.duracionMinutos, strServicioNombre: item.servicioNombre, numPrecio: item.precio,
@@ -208,6 +214,7 @@ export function citaDesdeApi(item) {
 
 export function guardarCitaApi(formulario, id) {
   return api(id ? `/citas/${id}` : "/citas", id ? "PUT" : "POST", {
+    ...(id && { version: formulario.version }),
     pacienteId: formulario.strPacienteId,
     profesionalId: formulario.strNutricionistaId,
     servicioId: formulario.strServicioId,

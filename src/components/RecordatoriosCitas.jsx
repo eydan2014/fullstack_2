@@ -1,52 +1,30 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, citaDesdeApi } from "../data/apiNutriVida";
-import { fechaTexto } from "../utils/validaciones";
+import useAhora from "../utils/useAhora";
+import { citasProximas, fechaTexto } from "../utils/validaciones";
 import Estado from "./Estado";
 
-const formatoSantiago = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "America/Santiago",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-});
-
-function citasProximas(citas, pacienteId, ahora) {
-  const inicio = formatoSantiago.format(ahora);
-  const limite = formatoSantiago.format(new Date(ahora.getTime() + 24 * 60 * 60 * 1000));
-  return citas
-    .filter(cita => {
-      const horario = `${cita.strFecha} ${cita.strHora}:00`;
-      return cita.strPacienteId === pacienteId
-        && ["Pendiente", "Confirmada", "Reprogramacion"].includes(cita.strEstado)
-        && horario > inicio && horario <= limite;
-    })
-    .sort((a, b) => (a.strFecha + a.strHora).localeCompare(b.strFecha + b.strHora));
-}
-
-export default function RecordatoriosCitas({ citas, pacienteId, remoto }) {
-  const [citasActuales, setCitasActuales] = useState(citas);
-  const [ahora, setAhora] = useState(() => new Date());
+export default function RecordatoriosCitas({ citas, pacienteId, remoto, onActualizarCitas }) {
+  const ahora = useAhora();
+  const [error, setError] = useState(false);
 
   useEffect(() => {
+    if (!remoto) return;
     let vigente = true;
     let consultando = false;
-    setCitasActuales(citas);
-    setAhora(new Date());
 
     async function actualizar() {
-      setAhora(new Date());
-      if (!remoto || consultando) return;
+      if (consultando) return;
       consultando = true;
       try {
         const nuevas = await api("/citas");
-        if (vigente) setCitasActuales(nuevas.map(citaDesdeApi));
+        if (vigente) {
+          onActualizarCitas(nuevas.map(citaDesdeApi));
+          setError(false);
+        }
       } catch {
-        if (vigente) setCitasActuales([]);
+        if (vigente) setError(true);
       } finally {
         consultando = false;
       }
@@ -59,26 +37,33 @@ export default function RecordatoriosCitas({ citas, pacienteId, remoto }) {
       window.clearInterval(intervalo);
       window.removeEventListener("focus", actualizar);
     };
-  }, [citas, pacienteId, remoto]);
+  }, [citas, pacienteId, remoto, onActualizarCitas]);
 
-  const recordatorios = citasProximas(citasActuales, pacienteId, ahora);
-  if (!recordatorios.length) return null;
+  const recordatorios = citasProximas(
+    citas.filter(cita => cita.strPacienteId === pacienteId),
+    ahora,
+    new Date(ahora.getTime() + 86400000),
+  );
+  if (!recordatorios.length && !error) return null;
 
   return (
     <aside className="container pt-3" aria-label="Recordatorios de citas">
-      <div className="alert alert-info mb-0" role="status">
-        <h2 className="h6">Recordatorio de citas</h2>
-        <p className="mb-2">Tienes citas en las próximas 24 horas (hora de Chile).</p>
-        <ul className="mb-2">
-          {recordatorios.map(cita => (
-            <li key={cita.strId}>
-              {cita.strServicioNombre || "Consulta nutricional"} · {fechaTexto(cita.strFecha)}
-              {" · "}{cita.strHora} hrs · <Estado strEstado={cita.strEstado} />
-            </li>
-          ))}
-        </ul>
-        <Link to="/las-citas" className="alert-link">Ver mis citas</Link>
-      </div>
+      {error && <p className="alert alert-warning mb-0" role="status">No se pudieron actualizar los recordatorios.</p>}
+      {recordatorios.length > 0 && (
+        <div className="alert alert-info mb-0" role="status">
+          <h2 className="h6">Recordatorio de citas</h2>
+          <p className="mb-2">Tienes citas en las próximas 24 horas (hora de Chile).</p>
+          <ul className="mb-2">
+            {recordatorios.map(cita => (
+              <li key={cita.strId}>
+                {cita.strServicioNombre || "Consulta nutricional"} · {fechaTexto(cita.strFecha)}
+                {" · "}{cita.strHora} hrs · <Estado strEstado={cita.strEstado} />
+              </li>
+            ))}
+          </ul>
+          <Link to="/las-citas" className="alert-link">Ver mis citas</Link>
+        </div>
+      )}
     </aside>
   );
 }

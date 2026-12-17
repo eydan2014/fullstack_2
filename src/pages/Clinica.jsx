@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, diasAgenda } from "../data/apiNutriVida";
-import { arrNutricionistas } from "../data/catalogo";
+import { profesionalesActivos } from "../utils/validaciones";
 import Mensaje from "../components/Mensaje";
 import Titulo from "../components/Titulo";
 import MapaClinica from "../components/MapaClinica";
@@ -68,7 +68,7 @@ function EditarProfesional({ profesional, ejecutarApi }) {
 }
 
 export default function Clinica({ objDatos, objUsuario, ejecutarApi }) {
-  const profesionales = objDatos?.arrProfesionales || arrNutricionistas;
+  const profesionales = profesionalesActivos(objDatos);
   return (
     <>
       <Titulo strEtiqueta="NUESTRO EQUIPO" strTitulo="Atención cercana, en Temuco"

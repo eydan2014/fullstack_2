@@ -2,8 +2,8 @@ import { api } from "../data/apiNutriVida";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { citasVisibles, cambiarEstado } from "../data/operaciones";
-import { arrNutricionistas } from "../data/catalogo";
-import { fechaTexto } from "../utils/validaciones";
+import { citaFutura, fechaTexto } from "../utils/validaciones";
+import useAhora from "../utils/useAhora";
 import Titulo from "../components/Titulo";
 import Estado from "../components/Estado";
 import Vacio from "../components/Vacio";
@@ -15,12 +15,16 @@ export default function Citas({ objDatos, objUsuario, ejecutar, ejecutarApi }) {
   const [strEstado, setEstado] = useState("");
   const [strMensaje, setMensaje] = useState("");
   const [boolError, setError] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const ahora = useAhora();
   const boolGestion = objUsuario.strRol !== "Paciente";
+  const nombres = new Map(objDatos.arrUsuarios.map(usuario => [usuario.strId, usuario.strNombre]));
+  const paciente = cita => cita.strPacienteNombre || nombres.get(cita.strPacienteId) || "Paciente no disponible";
   const arrResultados = citasVisibles(objDatos, objUsuario)
     .filter(
       (objCita) =>
         (!strEstado || objCita.strEstado === strEstado) &&
-        `${objCita.strServicioNombre} ${objDatos.arrUsuarios.find((objFila) => objFila.strId === objCita.strPacienteId)?.strNombre || ""}`
+        `${objCita.strServicioNombre} ${paciente(objCita)}`
           .toLowerCase()
           .includes(strBusqueda.toLowerCase()),
     )
@@ -29,23 +33,30 @@ export default function Citas({ objDatos, objUsuario, ejecutar, ejecutarApi }) {
         objB.strFecha + objB.strHora,
       ),
     );
-  async function actualizar(strId, strNuevo) {
+  async function actualizar(objCita, strNuevo) {
+    if (guardando) return;
     if (
       strNuevo === "Cancelada" &&
       !window.confirm("Quieres cancelar esta cita?")
     )
       return;
+    setGuardando(true);
     try {
       if (objDatos.remoto) {
-        await ejecutarApi(() => api(`/citas/${strId}/estado`, "PATCH", { estado: strNuevo.toUpperCase() }));
+        await ejecutarApi(() => api(`/citas/${objCita.strId}/estado`, "PATCH", {
+          estado: strNuevo.toUpperCase(),
+          version: objCita.version,
+        }));
       } else ejecutar((objCopia, objActor) =>
-        cambiarEstado(objCopia, objActor, strId, strNuevo),
+        cambiarEstado(objCopia, objActor, objCita.strId, strNuevo),
       );
       setError(false);
       setMensaje("Estado de la cita actualizado.");
     } catch (objError) {
       setError(true);
       setMensaje(objError.message);
+    } finally {
+      setGuardando(false);
     }
   }
   return (
@@ -127,12 +138,7 @@ export default function Citas({ objDatos, objUsuario, ejecutar, ejecutarApi }) {
                         <strong>{objCita.strServicioNombre}</strong>
                         {boolGestion && (
                           <small className="d-block text-secondary">
-                            {
-                              objDatos.arrUsuarios.find(
-                                (objFila) =>
-                                  objFila.strId === objCita.strPacienteId,
-                              )?.strNombre
-                            }
+                            {paciente(objCita)}
                           </small>
                         )}
                       </td>
@@ -143,12 +149,7 @@ export default function Citas({ objDatos, objUsuario, ejecutar, ejecutarApi }) {
                         </small>
                       </td>
                       <td>
-                        {
-                          (objDatos.arrProfesionales || arrNutricionistas).find(
-                            (objNut) =>
-                              objNut.strId === objCita.strNutricionistaId,
-                          )?.strNombre
-                        }
+                        {objCita.strNutricionistaNombre || nombres.get(objCita.strNutricionistaId) || "Profesional no disponible"}
                       </td>
                       <td>
                         <Estado strEstado={objCita.strEstado} />
@@ -169,9 +170,10 @@ export default function Citas({ objDatos, objUsuario, ejecutar, ejecutarApi }) {
                                 className="form-select form-select-sm selector-estado"
                                 aria-label={`Cambiar estado ${objCita.strId}`}
                                 value=""
+                                disabled={guardando}
                                 onChange={(objEvento) =>
                                   actualizar(
-                                    objCita.strId,
+                                    objCita,
                                     objEvento.target.value,
                                   )
                                 }
@@ -182,8 +184,7 @@ export default function Citas({ objDatos, objUsuario, ejecutar, ejecutarApi }) {
                                 {[
                                   "Confirmada",
                                   "Cancelada",
-                                  "Atendida",
-                                  "Inasistencia",
+                                  ...(!citaFutura(objCita, ahora) ? ["Atendida", "Inasistencia"] : []),
                                 ].map((strFila) => (
                                   <option key={strFila}>{strFila}</option>
                                 ))}
@@ -192,8 +193,9 @@ export default function Citas({ objDatos, objUsuario, ejecutar, ejecutarApi }) {
                             {!boolGestion && (
                               <button
                                 className="btn btn-sm btn-outline-danger"
+                                disabled={guardando}
                                 onClick={() =>
-                                  actualizar(objCita.strId, "Cancelada")
+                                  actualizar(objCita, "Cancelada")
                                 }
                               >
                                 Cancelar

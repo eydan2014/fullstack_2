@@ -17,6 +17,7 @@ vi.mock("../data/apiNutriVida", async importar => ({
 it("conserva la confirmación del guardado y solo repite la lectura al actualizar", async () => {
   vi.spyOn(window, "confirm").mockReturnValue(true);
   const datos = { ...datosPrueba(), remoto: true };
+  datos.arrCitas[0].version = 3;
   cargarDatosApi
     .mockResolvedValueOnce(datos)
     .mockRejectedValueOnce(new Error("Sin conexión temporal"))
@@ -36,5 +37,6 @@ it("conserva la confirmación del guardado y solo repite la lectura al actualiza
   await waitFor(() => expect(screen.queryByRole("button", { name: "Actualizar datos" })).not.toBeInTheDocument());
   expect(screen.getByText("Cita cerrada")).toBeVisible();
   expect(api).toHaveBeenCalledTimes(1);
+  expect(api).toHaveBeenCalledWith("/citas/CITA-PRUEBA/estado", "PATCH", { estado: "CANCELADA", version: 3 });
   expect(cargarDatosApi).toHaveBeenCalledTimes(3);
 });
