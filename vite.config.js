@@ -13,6 +13,12 @@ export default defineConfig({
   test: {
     maxWorkers: 1,
     environment: "jsdom",
+    env: {
+      VITE_NUTRIVIDA_API: "",
+      VITE_NUTRIVIDA_MAPA_LAT: "",
+      VITE_NUTRIVIDA_MAPA_LNG: "",
+      VITE_NUTRIVIDA_MAPA_DIRECCION: "",
+    },
     globals: true,
     setupFiles: "./src/test/setup.js",
     include: ["src/**/*.test.{js,jsx}"],

@@ -6,6 +6,8 @@ import ReportesAtenciones from "./ReportesAtenciones";
 vi.mock("../data/apiNutriVida", () => ({ api: vi.fn() }));
 
 it("consulta el periodo seleccionado y muestra los datos de la API", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-06-12T15:00:00Z"));
   api.mockImplementation(async ruta => {
     const fechas = new URL(ruta, "https://nutrivida.example").searchParams;
     const filtrado = fechas.get("desde") === "2026-05-01";
@@ -17,6 +19,7 @@ it("consulta el periodo seleccionado y muestra los datos de la API", async () =>
   });
   render(<ReportesAtenciones objDatos={{ remoto: true }} />);
   await screen.findByText("No hay citas en este período.");
+  expect(api).toHaveBeenCalledWith("/reportes/atenciones?desde=2026-06-01&hasta=2026-06-12");
   fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2026-05-01" } });
   fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "2026-05-31" } });
   fireEvent.click(screen.getByRole("button", { name: "Consultar" }));
