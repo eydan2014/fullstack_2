@@ -4,6 +4,8 @@ import {
   pacientesVisibles,
   guardarMedicion,
   guardarPlan,
+  validarMedicion,
+  validarPlan,
 } from "../data/operaciones";
 import Titulo from "../components/Titulo";
 import Campo from "../components/Campo";
@@ -17,6 +19,8 @@ export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi 
     ? pacientesVisibles(objDatos, objUsuario)
     : [objUsuario];
   const [strPacienteId, setPaciente] = useState(arrPacientes[0]?.strId || "");
+  const paciente = arrPacientes.find(item => item.strId === strPacienteId);
+  const puedeEditar = boolProfesional && paciente && paciente.boolActivo !== false;
   const [objFormulario, setFormulario] = useState({
     strFecha: fechaHoy(),
     numPeso: "",
@@ -26,6 +30,7 @@ export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi 
   const [strMedicionId, setMedicionId] = useState("");
   const [objErrores, setErrores] = useState({});
   const [strPlan, setPlan] = useState("");
+  const [errorPlan, setErrorPlan] = useState("");
   const [strMensaje, setMensaje] = useState("");
   const [boolError, setError] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -63,7 +68,11 @@ export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi 
   }
   async function guardar(objEvento) {
     objEvento.preventDefault();
-    if (guardando) return;
+    if (guardando || !puedeEditar) return;
+    setMensaje("");
+    const errores = validarMedicion(objFormulario);
+    setErrores(errores);
+    if (Object.keys(errores).length) return;
     setGuardando(true);
     try {
       if (objDatos.remoto) {
@@ -79,6 +88,14 @@ export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi 
       setError(false);
       setMensaje("Medicion guardada correctamente.");
     } catch (objError) {
+      const campos = { fecha: "strFecha", peso: "numPeso", altura: "numAltura", cintura: "numCintura" };
+      const erroresApi = Object.entries(objError.errores || {})
+        .filter(([campo]) => campos[campo])
+        .map(([campo, detalle]) => [campos[campo], detalle]);
+      if (erroresApi.length) {
+        setErrores(Object.fromEntries(erroresApi));
+        return;
+      }
       setError(true);
       setMensaje(objError.message);
     } finally {
@@ -87,7 +104,11 @@ export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi 
   }
   async function publicar(objEvento) {
     objEvento.preventDefault();
-    if (guardando) return;
+    if (guardando || !puedeEditar) return;
+    setMensaje("");
+    const error = validarPlan(strPlan);
+    setErrorPlan(error);
+    if (error) return;
     setGuardando(true);
     try {
       if (objDatos.remoto) {
@@ -101,6 +122,10 @@ export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi 
       setError(false);
       setMensaje("Plan alimenticio guardado.");
     } catch (objError) {
+      if (objError.errores?.contenido) {
+        setErrorPlan(objError.errores.contenido);
+        return;
+      }
       setError(true);
       setMensaje(objError.message);
     } finally {
@@ -124,26 +149,31 @@ export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi 
             strId="paciente-ficha"
             strEtiqueta="Paciente asignado"
             value={strPacienteId}
+            disabled={guardando}
             onChange={(objEvento) => {
               setPaciente(objEvento.target.value);
               limpiar();
               setPlan("");
+              setErrorPlan("");
               setMensaje("");
             }}
           >
             <option value="">Selecciona un paciente</option>
             {arrPacientes.map((objFila) => (
               <option key={objFila.strId} value={objFila.strId}>
-                {objFila.strNombre}
+                {objFila.strNombre}{objFila.boolActivo === false ? " (inactivo)" : ""}
               </option>
             ))}
           </Seleccion>
         </section>
       )}
-      {!strPacienteId ? (
+      {!paciente ? (
         <Vacio strTexto="No hay pacientes asignados con una cita activa." />
       ) : (
         <>
+          {boolProfesional && !puedeEditar && (
+            <p className="alert alert-info">Paciente inactivo. La ficha es de solo lectura.</p>
+          )}
           <div className="row g-3 mb-4">
             {[
               ["Peso", objUltima ? `${objUltima.numPeso} kg` : "Sin registro"],
@@ -162,7 +192,7 @@ export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi 
             ))}
           </div>
           <div className="row g-4">
-            {boolProfesional && (
+            {puedeEditar && (
               <div className="col-lg-4">
                 <form className="panel" onSubmit={guardar} noValidate>
                   <h2 className="h5">
@@ -172,6 +202,7 @@ export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi 
                     strId="fecha-medicion"
                     strEtiqueta="Fecha de medicion"
                     strTipo="date"
+                    disabled={guardando}
                     max={fechaHoy()}
                     value={objFormulario.strFecha}
                     onChange={(objEvento) =>
@@ -189,7 +220,8 @@ export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi 
                       strId={strCampo}
                       strEtiqueta={strEtiqueta}
                       strTipo="number"
-                      step="0.1"
+                      step="0.01"
+                      disabled={guardando}
                       value={objFormulario[strCampo]}
                       onChange={(objEvento) =>
                         cambiar(strCampo, objEvento.target.value)
@@ -204,6 +236,7 @@ export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi 
                     <button
                       className="btn btn-link"
                       type="button"
+                      disabled={guardando}
                       onClick={limpiar}
                     >
                       Cancelar edicion
@@ -212,7 +245,7 @@ export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi 
                 </form>
               </div>
             )}
-            <section className={boolProfesional ? "col-lg-8" : "col-12"}>
+            <section className={puedeEditar ? "col-lg-8" : "col-12"}>
               <div className="panel h-100">
                 <h2 className="h5">Historial de mediciones</h2>
                 {!arrMediciones.length ? (
@@ -231,7 +264,7 @@ export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi 
                           <th>Estatura cm</th>
                           <th>Cintura cm</th>
                           <th>IMC</th>
-                          {boolProfesional && <th>Acciones</th>}
+                          {puedeEditar && <th>Acciones</th>}
                         </tr>
                       </thead>
                       <tbody>
@@ -242,10 +275,11 @@ export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi 
                             <td>{objFila.numAltura}</td>
                             <td>{objFila.numCintura}</td>
                             <td>{objFila.numImc}</td>
-                            {boolProfesional && (
+                            {puedeEditar && (
                               <td>
                                 <button
                                   className="btn btn-sm btn-outline-secondary"
+                                  disabled={guardando}
                                   onClick={() => {
                                     setFormulario(objFila);
                                     setMedicionId(objFila.strId);
@@ -266,7 +300,7 @@ export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi 
             </section>
           </div>
           <div className="row g-4 mt-1">
-            {boolProfesional && (
+            {puedeEditar && (
               <section className="col-lg-4">
                 <form className="panel" onSubmit={publicar}>
                   <h2 className="h5">Registrar plan alimenticio</h2>
@@ -274,20 +308,27 @@ export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi 
                     Contenido del plan
                   </label>
                   <textarea
-                    className="form-control mb-3"
+                    className={`form-control ${errorPlan ? "is-invalid" : "mb-3"}`}
                     id="plan"
+                    disabled={guardando}
+                    aria-invalid={!!errorPlan}
+                    aria-describedby={errorPlan ? "plan-error" : undefined}
                     rows="7"
                     maxLength="3000"
                     value={strPlan}
-                    onChange={(objEvento) => setPlan(objEvento.target.value)}
+                    onChange={(objEvento) => {
+                      setPlan(objEvento.target.value);
+                      setErrorPlan("");
+                    }}
                   />
+                  {errorPlan && <div id="plan-error" className="invalid-feedback mb-3">{errorPlan}</div>}
                   <button className="btn btn-primary" type="submit" disabled={guardando}>
                     Guardar plan
                   </button>
                 </form>
               </section>
             )}
-            <section className={boolProfesional ? "col-lg-8" : "col-12"}>
+            <section className={puedeEditar ? "col-lg-8" : "col-12"}>
               <div className="panel">
                 <h2 className="h5">Planes alimenticios</h2>
                 {!arrPlanes.length ? (
@@ -297,12 +338,9 @@ export default function Historial({ objDatos, objUsuario, ejecutar, ejecutarApi 
                     <article key={objFila.strId} className="plan">
                       <small className="text-secondary">
                         {fechaTexto(objFila.strFecha)} ·{" "}
-                        {
-                          objDatos.arrUsuarios.find(
-                            (objUsuario) =>
-                              objUsuario.strId === objFila.strNutricionistaId,
-                          )?.strNombre
-                        }
+                        {objFila.strNutricionistaNombre ||
+                          objDatos.arrUsuarios.find(item => item.strId === objFila.strNutricionistaId)?.strNombre ||
+                          "Autor no disponible"}
                       </small>
                       <p className="mb-0 texto-plan">{objFila.strContenido}</p>
                     </article>

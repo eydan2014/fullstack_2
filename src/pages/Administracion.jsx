@@ -5,13 +5,13 @@ import {
   guardarServicio,
   eliminarServicio,
 } from "../data/operaciones";
-import { api, datosUsuario } from "../data/apiNutriVida";
+import { api, datosUsuario, erroresUsuarioApi } from "../data/apiNutriVida";
 import Titulo from "../components/Titulo";
 import Campo from "../components/Campo";
 import Seleccion from "../components/Seleccion";
 import Mensaje from "../components/Mensaje";
 import ReportesAtenciones from "./ReportesAtenciones";
-import { precioTexto, validarUsuario } from "../utils/validaciones";
+import { duracionEnMinutos, precioTexto, validarUsuario } from "../utils/validaciones";
 export default function Administracion({ objDatos, ejecutar, ejecutarApi }) {
   const [strPestana, setPestana] = useState("usuarios");
   const intAtendidas = objDatos.arrCitas.filter(
@@ -96,6 +96,9 @@ function Usuarios({ objDatos, ejecutar, ejecutarApi }) {
   const [strMensaje, setMensaje] = useState("");
   const [boolError, setError] = useState(false);
   const [strBusqueda, setBusqueda] = useState("");
+  const editandoProfesional = Boolean(strId) && objFormulario.strRol === "Nutricionista";
+  const roles = editandoProfesional ? ["Nutricionista"] : ["Paciente", "Secretaria", "Administrador"];
+  if (!strId && objDatos.remoto) roles.push("Nutricionista");
   function cambiar(strCampo, strValor) {
     setFormulario({ ...objFormulario, [strCampo]: strValor });
     setErrores(strCampo === "strRol" ? {} : { ...objErrores, [strCampo]: "" });
@@ -121,6 +124,11 @@ function Usuarios({ objDatos, ejecutar, ejecutarApi }) {
       setError(false);
       setMensaje("Usuario guardado.");
     } catch (objError) {
+      const errores = erroresUsuarioApi(objError);
+      if (Object.keys(errores).length) {
+        setErrores(errores);
+        return;
+      }
       setError(true);
       setMensaje(objError.message);
     }
@@ -173,17 +181,19 @@ function Usuarios({ objDatos, ejecutar, ejecutarApi }) {
               strId="rol"
               strEtiqueta="Rol"
               value={objFormulario.strRol}
+              disabled={editandoProfesional}
               onChange={(objEvento) =>
                 cambiar("strRol", objEvento.target.value)
               }
               strError={objErrores.strRol}
             >
-              {["Paciente", "Secretaria", "Administrador", "Nutricionista"].map(
-                (strFila) => (
-                  <option key={strFila}>{strFila}</option>
-                ),
-              )}
+              {roles.map(rol => <option key={rol}>{rol}</option>)}
             </Seleccion>
+            {strId && objDatos.remoto && !editandoProfesional && (
+              <p className="small text-secondary">
+                Para añadir un nutricionista, cancela la edición y elige Nutricionista en Crear usuario.
+              </p>
+            )}
             <button className="btn btn-primary" type="submit">
               Guardar usuario
             </button>
@@ -195,6 +205,7 @@ function Usuarios({ objDatos, ejecutar, ejecutarApi }) {
                   setId("");
                   setFormulario(objVacio);
                   setErrores({});
+                  setMensaje("");
                 }}
               >
                 Cancelar
@@ -250,6 +261,7 @@ function Usuarios({ objDatos, ejecutar, ejecutarApi }) {
                                   strTelefono: objFila.strTelefono || "",
                                 });
                                 setErrores({});
+                                setMensaje("");
                               }}
                             >
                               Editar
@@ -273,52 +285,112 @@ function Usuarios({ objDatos, ejecutar, ejecutarApi }) {
     </>
   );
 }
+function validarServicio(datos, servicios, id) {
+  const errores = {};
+  if (!/^[A-Z]{2}\d{3}$/.test(datos.strId)) {
+    errores.strId = "Usa dos letras y tres números, por ejemplo AA001.";
+  } else if (!id) {
+    const anterior = servicios.find(servicio => servicio.strId === datos.strId);
+    if (anterior) errores.strId = anterior.boolActivo === false
+      ? "El código pertenece a un servicio inactivo. Puedes reactivarlo en la tabla."
+      : "El código ya existe.";
+  }
+  if (datos.strNombre.length < 4 || datos.strNombre.length > 255) {
+    errores.strNombre = "El nombre debe tener entre 4 y 255 caracteres.";
+  }
+  if (duracionEnMinutos(datos.strDuracion) === null) {
+    errores.strDuracion = "Ingresa una duración de 1 a 1440 minutos enteros.";
+  }
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(datos.numPrecio) || Number(datos.numPrecio) <= 0) {
+    errores.numPrecio = "Ingresa un precio positivo con hasta 10 enteros y 2 decimales.";
+  }
+  if (!datos.strDescripcion || datos.strDescripcion.length > 255) {
+    errores.strDescripcion = "Ingresa una descripción de hasta 255 caracteres.";
+  }
+  if (!datos.strModalidad || datos.strModalidad.length > 255) {
+    errores.strModalidad = "Ingresa una modalidad de hasta 255 caracteres.";
+  }
+  if (!datos.strTipo || datos.strTipo.length > 255) errores.strTipo = "Selecciona un tipo de servicio.";
+  return errores;
+}
 function ServiciosAdmin({ objDatos, ejecutar, ejecutarApi }) {
   const objVacio = {
     strId: "",
     strNombre: "",
     strTipo: "Consulta",
-    strDuracion: "30 min",
+    strDuracion: "30",
     strModalidad: "Presencial",
     numPrecio: "",
     strDescripcion: "",
   };
   const [objFormulario, setFormulario] = useState(objVacio);
   const [strId, setId] = useState("");
+  const [objErrores, setErrores] = useState({});
   const [strMensaje, setMensaje] = useState("");
   const [boolError, setError] = useState(false);
+  const servicios = objDatos.arrServiciosAdmin ?? objDatos.arrServicios;
+  function cambiar(campo, valor) {
+    setFormulario({ ...objFormulario, [campo]: valor });
+    setErrores({ ...objErrores, [campo]: "" });
+    setMensaje("");
+  }
+  function limpiar() {
+    setId("");
+    setFormulario(objVacio);
+    setErrores({});
+    setMensaje("");
+  }
   async function enviar(objEvento) {
     objEvento.preventDefault();
+    setMensaje("");
+    const datos = {
+      ...objFormulario,
+      strId: objFormulario.strId.trim().toUpperCase(),
+      strNombre: objFormulario.strNombre.trim(),
+      strModalidad: objFormulario.strModalidad.trim(),
+      strDescripcion: objFormulario.strDescripcion.trim(),
+    };
+    const errores = validarServicio(datos, servicios, strId);
+    setErrores(errores);
+    if (Object.keys(errores).length) return;
+    const duracionMinutos = duracionEnMinutos(datos.strDuracion);
     try {
       if (objDatos.remoto) {
         await ejecutarApi(() => api(strId ? `/servicios/${strId}` : "/servicios", strId ? "PUT" : "POST", {
-          id: objFormulario.strId, nombre: objFormulario.strNombre,
-          descripcion: objFormulario.strDescripcion, tipo: objFormulario.strTipo,
-          modalidad: objFormulario.strModalidad, precio: objFormulario.numPrecio,
-          duracionMinutos: Number.parseInt(objFormulario.strDuracion, 10),
+          id: datos.strId, nombre: datos.strNombre,
+          descripcion: datos.strDescripcion, tipo: datos.strTipo,
+          modalidad: datos.strModalidad, precio: Number(datos.numPrecio), duracionMinutos,
         }));
       } else ejecutar((objCopia, objActor) =>
-        guardarServicio(objCopia, objActor, objFormulario, strId),
+        guardarServicio(objCopia, objActor, { ...datos, strDuracion: `${duracionMinutos} min` }, strId),
       );
-      setId("");
-      setFormulario(objVacio);
+      limpiar();
       setError(false);
       setMensaje("Servicio guardado.");
     } catch (objError) {
+      if (!strId && objError.estado === 409) {
+        setErrores({ strId: objError.message });
+        return;
+      }
       setError(true);
       setMensaje(objError.message);
     }
   }
-  async function eliminar(strServicioId) {
-    if (!window.confirm("Eliminar este servicio del catalogo?")) return;
+  async function alternar(servicio) {
+    const reactivar = servicio.boolActivo === false;
+    const accion = objDatos.remoto ? "Desactivar" : "Eliminar";
+    if (!reactivar && !window.confirm(`¿${accion} este servicio del catálogo?`)) return;
     try {
       if (objDatos.remoto) {
-        await ejecutarApi(() => api(`/servicios/${strServicioId}`, "DELETE"));
+        await ejecutarApi(() => reactivar
+          ? api(`/servicios/${servicio.strId}/estado`, "PATCH", { activo: true })
+          : api(`/servicios/${servicio.strId}`, "DELETE"));
       } else ejecutar((objCopia, objActor) =>
-        eliminarServicio(objCopia, objActor, strServicioId),
+        eliminarServicio(objCopia, objActor, servicio.strId),
       );
+      if (strId === servicio.strId) limpiar();
       setError(false);
-      setMensaje("Servicio eliminado del catalogo.");
+      setMensaje(reactivar ? "Servicio reactivado." : objDatos.remoto ? "Servicio desactivado." : "Servicio eliminado del catalogo.");
     } catch (objError) {
       setError(true);
       setMensaje(objError.message);
@@ -339,36 +411,28 @@ function ServiciosAdmin({ objDatos, ejecutar, ejecutarApi }) {
             {[
               ["strId", "Codigo (AA000)"],
               ["strNombre", "Nombre del servicio"],
-              ["strDuracion", "Duracion (ej. 30 min)"],
+              ["strDuracion", "Duración (minutos)", { strTipo: "number", min: 1, max: 1440, step: 1 }],
               ["strModalidad", "Modalidad"],
-              ["numPrecio", "Precio CLP"],
+              ["numPrecio", "Precio CLP", { strTipo: "number", min: 0.01, step: 0.01 }],
               ["strDescripcion", "Descripcion"],
-            ].map(([strCampo, strEtiqueta]) => (
+            ].map(([strCampo, strEtiqueta, atributos]) => (
               <Campo
                 key={strCampo}
                 strId={`servicio-${strCampo}`}
                 strEtiqueta={strEtiqueta}
-                strTipo={strCampo === "numPrecio" ? "number" : "text"}
+                {...atributos}
                 disabled={strCampo === "strId" && !!strId}
                 value={objFormulario[strCampo]}
-                onChange={(objEvento) =>
-                  setFormulario({
-                    ...objFormulario,
-                    [strCampo]: objEvento.target.value,
-                  })
-                }
+                strError={objErrores[strCampo]}
+                onChange={evento => cambiar(strCampo, evento.target.value)}
               />
             ))}
             <Seleccion
               strId="servicio-tipo"
               strEtiqueta="Tipo de servicio"
               value={objFormulario.strTipo}
-              onChange={(objEvento) =>
-                setFormulario({
-                  ...objFormulario,
-                  strTipo: objEvento.target.value,
-                })
-              }
+              strError={objErrores.strTipo}
+              onChange={evento => cambiar("strTipo", evento.target.value)}
             >
               {[
                 "Consulta",
@@ -386,10 +450,7 @@ function ServiciosAdmin({ objDatos, ejecutar, ejecutarApi }) {
               <button
                 className="btn btn-link"
                 type="button"
-                onClick={() => {
-                  setId("");
-                  setFormulario(objVacio);
-                }}
+                onClick={limpiar}
               >
                 Cancelar
               </button>
@@ -404,33 +465,40 @@ function ServiciosAdmin({ objDatos, ejecutar, ejecutarApi }) {
                   <th>Codigo</th>
                   <th>Servicio</th>
                   <th>Precio</th>
+                  {objDatos.remoto && <th>Estado</th>}
                   <th>Acciones</th>
                 </tr>
               </thead>
               <tbody>
-                {objDatos.arrServicios.map((objFila) => (
+                {servicios.map((objFila) => (
                   <tr key={objFila.strId}>
                     <td>{objFila.strId}</td>
                     <td>{objFila.strNombre}</td>
                     <td className="text-nowrap">
                       {precioTexto(objFila.numPrecio)}
                     </td>
+                    {objDatos.remoto && <td>{objFila.boolActivo === false ? "Inactivo" : "Activo"}</td>}
                     <td>
                       <div className="d-flex gap-1">
                         <button
                           className="btn btn-sm btn-outline-secondary"
                           onClick={() => {
                             setId(objFila.strId);
-                            setFormulario(objFila);
+                            setFormulario({
+                              ...objFila,
+                              strDuracion: duracionEnMinutos(objFila.strDuracion) ?? "",
+                            });
+                            setErrores({});
+                            setMensaje("");
                           }}
                         >
                           Editar
                         </button>
                         <button
-                          className="btn btn-sm btn-outline-danger"
-                          onClick={() => eliminar(objFila.strId)}
+                          className={`btn btn-sm ${objFila.boolActivo === false ? "btn-outline-primary" : "btn-outline-danger"}`}
+                          onClick={() => alternar(objFila)}
                         >
-                          Eliminar
+                          {objFila.boolActivo === false ? "Reactivar" : objDatos.remoto ? "Desactivar" : "Eliminar"}
                         </button>
                       </div>
                     </td>
