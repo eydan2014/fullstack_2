@@ -19,4 +19,16 @@ describe("Sesion - integracion", () => {
     ).toBeInTheDocument();
     expect(sessionStorage.getItem("nutrivida_sesion")).toBeNull();
   });
+
+  it("inicia la sesión local del nuevo paciente en el primer registro", async () => {
+    const { objPersona } = iniciar("/registro", "");
+    await objPersona.type(screen.getByLabelText("Nombre completo"), "Ana Pérez");
+    await objPersona.type(screen.getByLabelText("RUT"), "12.345.679-3");
+    await objPersona.type(screen.getByLabelText("Telefono"), "912345678");
+    await objPersona.type(screen.getByLabelText("Correo electronico"), "ana@nutrivida.example");
+    await objPersona.type(screen.getByLabelText("Clave"), "abcd1234");
+    await objPersona.click(screen.getByRole("button", { name: "Crear cuenta" }));
+    expect(await screen.findByRole("heading", { name: /Hola, Ana/ })).toBeVisible();
+    expect(sessionStorage.getItem("nutrivida_sesion")).toBeTruthy();
+  });
 });

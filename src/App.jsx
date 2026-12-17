@@ -51,6 +51,19 @@ export default function App() {
   }, [strUsuarioId]);
 
   useEffect(() => {
+    if (!apiActiva) return;
+    function finalizar() {
+      versionRecarga.current++;
+      setRecargaPendiente(false);
+      setDatos(null);
+      setUsuarioId("");
+      setError("");
+    }
+    window.addEventListener("nutrivida:sesion-finalizada", finalizar);
+    return () => window.removeEventListener("nutrivida:sesion-finalizada", finalizar);
+  }, []);
+
+  useEffect(() => {
     if (!apiActiva || !leerSesionApi()) return;
     let vigente = true;
     cargarDatosApi()
@@ -132,7 +145,14 @@ export default function App() {
 
   async function registrar(objFormulario) {
     if (apiActiva) return registrarPacienteApi(objFormulario);
-    return ejecutar((objCopia) => registrarUsuario(objCopia, objFormulario));
+    let id;
+    const errores = ejecutar(copia => {
+      const resultado = registrarUsuario(copia, objFormulario);
+      if (!Object.keys(resultado).length) id = copia.arrUsuarios.at(-1).strId;
+      return resultado;
+    });
+    if (id) setUsuarioId(id);
+    return errores;
   }
 
   function restablecer() {

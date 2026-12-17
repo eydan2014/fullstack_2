@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { correoValido } from "../utils/validaciones";
+import { erroresUsuarioApi } from "../data/apiNutriVida";
 import Campo from "../components/Campo";
 import Marca from "../components/Marca";
 import Mensaje from "../components/Mensaje";
@@ -11,8 +13,11 @@ export default function Sesion({
   boolRemoto = false,
 }) {
   const fnNavegar = useNavigate();
+  const { state } = useLocation();
+  const cuentaCreada = !boolRegistro && state?.cuentaCreada;
+  const [enviando, setEnviando] = useState(false);
   const [objFormulario, setFormulario] = useState({
-    strCorreo: "",
+    strCorreo: cuentaCreada ? state.correo : "",
     strClave: "",
     strNombre: "",
     strRut: "",
@@ -28,18 +33,38 @@ export default function Sesion({
   }
   async function enviar(objEvento) {
     objEvento.preventDefault();
+    if (enviando) return;
+    const correo = objFormulario.strCorreo.trim();
     setMensaje("");
+    setErrores({});
+    if (!boolRegistro) {
+      const errores = {};
+      if (!correoValido(correo)) errores.strCorreo = "Ingresa un correo válido.";
+      if (!objFormulario.strClave.trim()) errores.strClave = "Ingresa tu clave.";
+      setErrores(errores);
+      if (Object.keys(errores).length) return;
+    }
+    setEnviando(true);
+    let registrada = false;
     try {
       if (boolRegistro) {
         const objResultado = await registrar(objFormulario);
         setErrores(objResultado);
         if (Object.keys(objResultado).length) return;
+        registrada = true;
       }
-      await iniciarSesion(objFormulario.strCorreo, objFormulario.strClave);
+      if (!registrada || boolRemoto) await iniciarSesion(correo, objFormulario.strClave);
       fnNavegar("/");
     } catch (objError) {
-      setErrores({});
-      setMensaje(objError.message);
+      if (registrada) {
+        fnNavegar("/sesion", { replace: true, state: { cuentaCreada: true, correo } });
+        return;
+      }
+      const errores = erroresUsuarioApi(objError);
+      setErrores(errores);
+      if (!Object.keys(errores).length) setMensaje(objError.message);
+    } finally {
+      setEnviando(false);
     }
   }
   return (
@@ -56,6 +81,7 @@ export default function Sesion({
                 : "Ingresa para continuar con tu cuidado."}
             </p>
           </div>
+          {cuentaCreada && <Mensaje strTexto="Cuenta creada. Inicia sesión para continuar." />}
           <Mensaje strTexto={strMensaje} strTipo="danger" />
           <form noValidate onSubmit={enviar}>
             {boolRegistro && (
@@ -120,7 +146,7 @@ export default function Sesion({
               }
               strError={objErrores.strClave}
             />
-            <button className="btn btn-primary w-100" type="submit">
+            <button className="btn btn-primary w-100" type="submit" disabled={enviando}>
               {boolRegistro ? "Crear cuenta" : "Ingresar"}
             </button>
           </form>

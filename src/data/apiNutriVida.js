@@ -24,6 +24,12 @@ function guardarSesion(sesion) {
   sessionStorage.setItem(claveSesion, JSON.stringify(sesion));
 }
 
+function finalizarSesion(token) {
+  if (!token || leerSesionApi()?.token !== token) return;
+  sessionStorage.removeItem(claveSesion);
+  window.dispatchEvent(new Event("nutrivida:sesion-finalizada"));
+}
+
 class ErrorApi extends Error {
   constructor(mensaje, estado, errores) {
     super(mensaje);
@@ -50,16 +56,18 @@ export async function api(ruta, metodo = "GET", cuerpo, autenticar = true, reint
           if (leerSesionApi()?.token === sesion.token) guardarSesion(nueva);
         })
         .catch(error => {
-          if (error.estado === 401 && leerSesionApi()?.token === sesion.token) {
-            sessionStorage.removeItem(claveSesion);
-          }
+          if (error.estado === 401) finalizarSesion(sesion.token);
           throw error;
         })
         .finally(() => { renovacion = null; });
       await renovacion;
     }
-    return api(ruta, metodo, cuerpo, autenticar, false);
+    if (leerSesionApi()?.usuario.id === sesion.usuario.id) {
+      return api(ruta, metodo, cuerpo, autenticar, false);
+    }
+    throw new ErrorApi("Vuelve a iniciar sesión.", 401);
   }
+  if (respuesta.status === 401) finalizarSesion(sesion?.token);
   if (respuesta.status === 204) return;
   const datos = await respuesta.json().catch(() => null);
   if (!respuesta.ok) {
@@ -93,24 +101,31 @@ export function datosUsuario(formulario) {
   };
 }
 
+export function erroresUsuarioApi(error) {
+  const errores = {};
+  if (![400, 409].includes(error.estado) || !error.errores) return errores;
+  const campos = {
+    nombre: "strNombre", correo: "strCorreo", rut: "strRut",
+    telefono: "strTelefono", clave: "strClave", rol: "strRol",
+  };
+  for (const [campo, clave] of Object.entries(campos)) {
+    const mensaje = error.errores[campo];
+    if (typeof mensaje === "string" && mensaje.trim()) errores[clave] = mensaje;
+  }
+  return errores;
+}
+
 export async function registrarPacienteApi(formulario) {
   const errores = validarUsuario(formulario);
   if (Object.keys(errores).length) return errores;
   try {
     await api("/auth/registro", "POST", datosUsuario(formulario), false);
   } catch (error) {
-    if (error.estado !== 400 || !error.errores) throw error;
-    const campos = {
-      nombre: "strNombre", correo: "strCorreo", rut: "strRut",
-      telefono: "strTelefono", clave: "strClave",
-    };
-    for (const [campo, clave] of Object.entries(campos)) {
-      const mensaje = error.errores[campo];
-      if (typeof mensaje === "string" && mensaje.trim()) errores[clave] = mensaje;
-    }
-    if (!Object.keys(errores).length) throw error;
+    const campos = erroresUsuarioApi(error);
+    if (!Object.keys(campos).length) throw error;
+    return campos;
   }
-  return errores;
+  return {};
 }
 
 function usuario(datos) {
