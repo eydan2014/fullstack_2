@@ -27,10 +27,20 @@ export default function MapaClinica() {
     import("leaflet").then(({ default: L }) => {
       if (!vigente) return;
       mapa = L.map(contenedor.current, { scrollWheelZoom: false }).setView(coordenadas, 16);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      const capa = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(mapa);
+      });
+      const visibles = new Set();
+      let fallo = false;
+      capa.on("loading", () => { fallo = false; });
+      capa.on("tileload", ({ tile }) => visibles.add(tile));
+      capa.on("tileunload", ({ tile }) => visibles.delete(tile));
+      capa.on("tileerror", () => { fallo = true; });
+      capa.on("load", () => {
+        if (vigente) setError(fallo && visibles.size === 0);
+      });
+      capa.addTo(mapa);
 
       const icono = L.divIcon({
         className: "pin-mapa-clinica",

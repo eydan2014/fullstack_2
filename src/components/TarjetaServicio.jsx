@@ -10,12 +10,13 @@ function TarjetaServicio({ objServicio }) {
       <h2 className="h5 mt-3">{objServicio.strNombre}</h2>
       <p className="text-secondary flex-grow-1">{objServicio.strDescripcion}</p>
       <p className="small text-secondary">
-        {objServicio.strDuracion} · {objServicio.strModalidad}
+        {objServicio.strDuracion?.trim() || "Según plan"} · {objServicio.strModalidad}
       </p>
       <div className="d-flex justify-content-between align-items-center gap-2">
         <strong className="precio">{precioTexto(objServicio.numPrecio)}</strong>
         <Link
           className="btn btn-outline-primary btn-sm"
+          aria-label={`Ver detalle de ${objServicio.strNombre}`}
           to={`/servicios/${objServicio.strId}`}
         >
           Ver detalle

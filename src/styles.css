@@ -149,10 +149,13 @@ a:focus-visible {
 }
 .sesion-bloque {
   display: flex;
+  min-width: 0;
   gap: 0.8rem;
   align-items: center;
 }
 .perfil-enlace {
+  min-width: 0;
+  overflow-wrap: anywhere;
   line-height: 1.2;
   text-decoration: none;
   font-size: 0.9rem;
@@ -169,6 +172,16 @@ a:focus-visible {
   padding-top: 2.5rem;
   padding-bottom: 4rem;
   min-height: calc(100vh - 200px);
+}
+.portada > div,
+.titulo-vista > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.detalle dd,
+.tarjeta-servicio,
+.panel h2 {
+  overflow-wrap: anywhere;
 }
 .pie {
   background: #fff;
@@ -259,7 +272,7 @@ a:focus-visible {
 }
 .codigo {
   font-size: 0.7rem;
-  color: #728076;
+  color: #53675c;
   background: #f3f6ef;
   padding: 0.2rem 0.4rem;
   border-radius: 0;
@@ -318,7 +331,7 @@ a:focus-visible {
   font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #6b7b71;
+  color: #53675c;
   background: #f8faf6;
   padding: 0.9rem 0.65rem;
 }
@@ -358,7 +371,7 @@ a:focus-visible {
   background: #f8faf6;
   border: 1px dashed #d6e0d2;
   border-radius: 0;
-  color: #6c7b6d;
+  color: #53675c;
   margin-bottom: 0;
 }
 .resultado {

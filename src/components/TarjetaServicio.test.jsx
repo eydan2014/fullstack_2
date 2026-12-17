@@ -23,9 +23,15 @@ describe("TarjetaServicio", () => {
       screen.getByRole("heading", { name: "Consulta de prueba" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/24\.000/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ver detalle" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Ver detalle de Consulta de prueba" })).toHaveAttribute(
       "href",
       "/servicios/CN099",
     );
+  });
+
+  it("explica la duración de los planes que no tienen minutos definidos", () => {
+    const plan = { strId: "PE001", strNombre: "Plan", strModalidad: "Presencial", numPrecio: 40000 };
+    render(<MemoryRouter><TarjetaServicio objServicio={plan} /></MemoryRouter>);
+    expect(screen.getByText(/seg[uú]n plan · presencial/i)).toBeVisible();
   });
 });
